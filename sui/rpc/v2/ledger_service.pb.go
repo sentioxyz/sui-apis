@@ -27,6 +27,62 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
+// How the object was removed.
+type ObjectRemoval_Kind int32
+
+const (
+	ObjectRemoval_KIND_UNKNOWN ObjectRemoval_Kind = 0
+	// The object was deleted. An object with the same ID can be created again
+	// at a higher version, as a dynamic field is when a field with the same
+	// name is added again. A transaction that unwraps and deletes an object
+	// also shows as `DELETED`.
+	ObjectRemoval_DELETED ObjectRemoval_Kind = 1
+	// The object was wrapped in another object. It can later be unwrapped at
+	// a higher version.
+	ObjectRemoval_WRAPPED ObjectRemoval_Kind = 2
+)
+
+// Enum value maps for ObjectRemoval_Kind.
+var (
+	ObjectRemoval_Kind_name = map[int32]string{
+		0: "KIND_UNKNOWN",
+		1: "DELETED",
+		2: "WRAPPED",
+	}
+	ObjectRemoval_Kind_value = map[string]int32{
+		"KIND_UNKNOWN": 0,
+		"DELETED":      1,
+		"WRAPPED":      2,
+	}
+)
+
+func (x ObjectRemoval_Kind) Enum() *ObjectRemoval_Kind {
+	p := new(ObjectRemoval_Kind)
+	*p = x
+	return p
+}
+
+func (x ObjectRemoval_Kind) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (ObjectRemoval_Kind) Descriptor() protoreflect.EnumDescriptor {
+	return file_sui_rpc_v2_ledger_service_proto_enumTypes[0].Descriptor()
+}
+
+func (ObjectRemoval_Kind) Type() protoreflect.EnumType {
+	return &file_sui_rpc_v2_ledger_service_proto_enumTypes[0]
+}
+
+func (x ObjectRemoval_Kind) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use ObjectRemoval_Kind.Descriptor instead.
+func (ObjectRemoval_Kind) EnumDescriptor() ([]byte, []int) {
+	return file_sui_rpc_v2_ledger_service_proto_rawDescGZIP(), []int{9, 0}
+}
+
 type GetServiceInfoRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	unknownFields protoimpl.UnknownFields
@@ -176,17 +232,75 @@ func (x *GetServiceInfoResponse) GetServer() string {
 	return ""
 }
 
+// A request that resolves to a version where the object was deleted or
+// wrapped fails with `NOT_FOUND`, with reason `OBJECT_REMOVED` when the server
+// can find the removal.
 type GetObjectRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Required. The `ObjectId` of the requested object.
 	ObjectId *string `protobuf:"bytes,1,opt,name=object_id,json=objectId,proto3,oneof" json:"object_id,omitempty"`
-	// Request a specific version of the object.
-	// If no version is specified, and the object is live, then the latest
-	// version of the object is returned.
+	// Optional. Request a specific version of the object.
+	//
+	// Mutually exclusive with `max_version`; servers reject a request that sets
+	// both with `INVALID_ARGUMENT`. If none of `version`, `max_version` and
+	// `at_checkpoint` is set and the object is live, the latest version of the
+	// object is returned.
+	//
+	// Servers that prune object history fail with `OUT_OF_RANGE` and reason
+	// `BELOW_EARLIEST_AVAILABLE` for a version they no longer hold. A version
+	// above the object's latest version is `NOT_FOUND`.
+	//
+	// Without `at_checkpoint`, servers that keep only each object's latest
+	// version answer requests for that version, even if the object was deleted
+	// or wrapped at it (`NOT_FOUND`, as described on `GetObjectRequest`), and
+	// fail with `OUT_OF_RANGE` and reason `VERSION_NOT_RETAINED` for any older
+	// version. An object they have no entry for at all is `NOT_FOUND`.
 	Version *uint64 `protobuf:"varint,2,opt,name=version,proto3,oneof" json:"version,omitempty"`
 	// Mask specifying which fields to read.
 	// If no mask is specified, defaults to `object_id,version,digest`.
-	ReadMask      *fieldmaskpb.FieldMask `protobuf:"bytes,3,opt,name=read_mask,json=readMask,proto3,oneof" json:"read_mask,omitempty"`
+	ReadMask *fieldmaskpb.FieldMask `protobuf:"bytes,3,opt,name=read_mask,json=readMask,proto3,oneof" json:"read_mask,omitempty"`
+	// Optional. Set alone, return the object's state at the end of this
+	// checkpoint. An object deleted or wrapped at or before it (and not since
+	// unwrapped or re-created) is `NOT_FOUND`.
+	//
+	// Combined with `version` or `max_version`, it bounds which versions are
+	// visible: the server resolves the selected version first, then fails with
+	// `NOT_FOUND` if that version was written after `at_checkpoint`, without
+	// falling back to an older visible version. A visible version is returned
+	// even if the object was deleted or wrapped by the end of `at_checkpoint`.
+	// For example, if version 5 was written in checkpoint 10 and version 8 in
+	// checkpoint 20, then on a server that has indexed checkpoint 25,
+	// `max_version: 8` with `at_checkpoint: 15` is `NOT_FOUND`, and with
+	// `at_checkpoint: 25` returns version 8. A server that has indexed only up
+	// to checkpoint 19 selects version 5 and returns it for `at_checkpoint: 15`.
+	//
+	// Outside the checkpoints the server has indexed, it fails as a request
+	// pinned to a checkpoint (see `ErrorReason.ABOVE_LATEST_AVAILABLE` and
+	// `BELOW_EARLIEST_AVAILABLE`).
+	//
+	// Servers that are not set up for reads at a checkpoint fail with
+	// `UNIMPLEMENTED` and reason `NOT_SERVED_HERE`. Servers that cannot serve
+	// them yet, for example while they backfill history, fail with
+	// `UNAVAILABLE` and reason `NOT_READY`. Servers that predate this field
+	// ignore it and answer as if it were unset.
+	AtCheckpoint *uint64 `protobuf:"varint,4,opt,name=at_checkpoint,json=atCheckpoint,proto3,oneof" json:"at_checkpoint,omitempty"`
+	// Optional. Return the object's newest version at or below `max_version`.
+	// Without `at_checkpoint`, fullnodes read it from their live state and
+	// kv-rpc reads it at the highest checkpoint it has indexed; with it, both
+	// select among the versions up to the highest checkpoint they have indexed.
+	// Fails with `NOT_FOUND` if there is none, or if the object was deleted or
+	// wrapped at that version. Mutually exclusive with `version`; a request
+	// that sets both fails with `INVALID_ARGUMENT`. Servers that prune object
+	// history fail with `OUT_OF_RANGE` and reason `BELOW_EARLIEST_AVAILABLE`
+	// for a version they no longer hold.
+	//
+	// Servers that are not set up for `max_version` reads, such as fullnodes
+	// without RPC indexes, fail with `UNIMPLEMENTED` and reason
+	// `NOT_SERVED_HERE`. Servers that cannot serve them yet, for example while
+	// they backfill their indexes, fail with `UNAVAILABLE` and reason
+	// `NOT_READY`. Servers that predate this field ignore it and answer as if
+	// it were unset.
+	MaxVersion    *uint64 `protobuf:"varint,5,opt,name=max_version,json=maxVersion,proto3,oneof" json:"max_version,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -242,6 +356,20 @@ func (x *GetObjectRequest) GetReadMask() *fieldmaskpb.FieldMask {
 	return nil
 }
 
+func (x *GetObjectRequest) GetAtCheckpoint() uint64 {
+	if x != nil && x.AtCheckpoint != nil {
+		return *x.AtCheckpoint
+	}
+	return 0
+}
+
+func (x *GetObjectRequest) GetMaxVersion() uint64 {
+	if x != nil && x.MaxVersion != nil {
+		return *x.MaxVersion
+	}
+	return 0
+}
+
 type GetObjectResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Object        *Object                `protobuf:"bytes,1,opt,name=object,proto3,oneof" json:"object,omitempty"`
@@ -287,8 +415,17 @@ func (x *GetObjectResponse) GetObject() *Object {
 }
 
 type BatchGetObjectsRequest struct {
-	state    protoimpl.MessageState `protogen:"open.v1"`
-	Requests []*GetObjectRequest    `protobuf:"bytes,1,rep,name=requests,proto3" json:"requests,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The objects to fetch. Each request carries its own `version`,
+	// `max_version` or `at_checkpoint`, so a single batch may read different
+	// objects at different versions or checkpoints. Errors for individual
+	// objects, such as `NOT_FOUND`, are reported per item in the response. A
+	// malformed request, such as one that sets both `version` and
+	// `max_version`, fails the whole batch with `INVALID_ARGUMENT`. If any
+	// request sets `at_checkpoint` or `max_version` and the server cannot serve
+	// such reads, the whole batch fails as `GetObjectRequest` describes for
+	// that field.
+	Requests []*GetObjectRequest `protobuf:"bytes,1,rep,name=requests,proto3" json:"requests,omitempty"`
 	// Mask specifying which fields to read.
 	// If no mask is specified, defaults to `object_id,version,digest`.
 	ReadMask      *fieldmaskpb.FieldMask `protobuf:"bytes,2,opt,name=read_mask,json=readMask,proto3,oneof" json:"read_mask,omitempty"`
@@ -466,6 +603,422 @@ func (*GetObjectResult_Object) isGetObjectResult_Result() {}
 
 func (*GetObjectResult_Error) isGetObjectResult_Result() {}
 
+// Request message for LedgerService.ListObjectVersions.
+//
+// Lists the object's history, one item per version: a live version or a
+// removal (a version where it was deleted or wrapped). Both count toward
+// `options.limit`, and every bound applies to both. The bounds intersect. An
+// empty result, including for an object that does not exist, ends with
+// `QueryEnd` rather than `NOT_FOUND`. After a removal the object can come back
+// at a higher version, by an unwrap or by being created again under the same
+// ID (dynamic fields, derived objects), and the listing continues with it.
+//
+// Past what this server has indexed, the listing follows the other `List*`
+// RPCs (see `ErrorReason.ABOVE_LATEST_AVAILABLE`). A descending listing fails
+// with `OUT_OF_RANGE` / `ABOVE_LATEST_AVAILABLE` when its `end_checkpoint` is
+// above `firstUnavailableCheckpoint` (one above the highest checkpoint the
+// server has indexed); with `end_checkpoint` unset, when its
+// `start_checkpoint` is at or above `firstUnavailableCheckpoint`, its `after`
+// cursor is at or above one past the object's newest version at the highest
+// indexed checkpoint, or its `before` cursor is above that. An ascending
+// listing is never refused for these: it is served from this server's view
+// and, unless `end_version` or `before` ends it first, ends with
+// `QUERY_END_REASON_LEDGER_TIP`; an `after` cursor past the highest indexed
+// checkpoint comes back unchanged as its last `cursor`. A server that prunes
+// history and retains nothing of the object compares the checkpoints the
+// cursors record instead; see below.
+//
+// `start_version` and `end_version` may be above the object's newest version
+// without error: a descending listing whose `end_version` is above it starts
+// at the newest version, and a range entirely above it lists nothing.
+//
+// A server that prunes history lists only the versions it retains: each
+// object's history from its state at the end of the lowest checkpoint whose
+// object state it keeps. A listing whose version bounds reach below the
+// object's oldest retained version starts there, in either order, and ends as
+// it would if that were the object's first version; nothing in the response
+// marks the difference. An object of which the server retains nothing lists
+// nothing. A client that needs an object's complete history uses a server
+// that does not prune it.
+//
+// The lowest `start_checkpoint` this server accepts is one above that lowest
+// checkpoint. An empty range (`end_checkpoint` equal to `start_checkpoint`)
+// lists nothing and is never refused as pruned. Otherwise a lower
+// `start_checkpoint` fails with `OUT_OF_RANGE` / `BELOW_EARLIEST_AVAILABLE`
+// (unless an `after` cursor bounds the listing at or above that lowest
+// start), and so does an `end_checkpoint` at or below it in a request with no
+// lower bound of its own (no `start_checkpoint` and no `after` cursor). Every
+// `BELOW_EARLIEST_AVAILABLE` error of this method reports that lowest
+// `start_checkpoint` as `lowestAvailableCheckpoint`. With `start_checkpoint`
+// set, a listing that pruning overtakes while it streams fails the same way
+// rather than end at the object's oldest retained version.
+//
+// A descending listing that resumes from a `before` cursor below the object's
+// oldest retained version gets an empty page that ends normally, as at the
+// object's oldest retained version. So does one for an object of which the
+// server retains nothing.
+//
+// A listing bounded below by an `after` cursor, in either order, starts right
+// after the position the cursor names: the item the client holds, or the edge
+// of an earlier listing that returned nothing past it. When that is below the
+// object's oldest retained version, listing from there could leave a gap, so
+// the request fails with `OUT_OF_RANGE` / `BELOW_EARLIEST_AVAILABLE`. So does
+// a request with an `after` cursor for an object of which the server retains
+// nothing. A cursor that marks the edge of an earlier listing, rather than an
+// item, is served instead only when the server can tell that the object had
+// no version after that edge at or below the lowest checkpoint whose object
+// state it keeps, so nothing after it was pruned. The server may return this
+// error even when no version existed between the cursor and the oldest
+// retained one, if it cannot tell. An ascending listing that pruning
+// overtakes while it streams may fail the same way.
+//
+// When the range reaches this server's tip (`end_checkpoint` unset or above
+// `firstUnavailableCheckpoint`), a request for an object this server retains
+// nothing of whose cursors all come from a server that has indexed further
+// than this one fails with `OUT_OF_RANGE` / `ABOVE_LATEST_AVAILABLE` (bound
+// "cursor"), in either order, until the server catches up: the object may be
+// newer than this server's tip, or pruned here.
+//
+// With `transaction` in `removal_read_mask`, the retained versions start from
+// the higher of that checkpoint and the last checkpoint before this server's
+// removal transactions start, if any, and that higher checkpoint takes its
+// place in the rules above. Above it, a removal whose transaction the server
+// cannot find fails the listing with `INTERNAL`.
+//
+// Servers that are not set up for this method, for example without the
+// indexes it needs, fail with `UNIMPLEMENTED` and reason `NOT_SERVED_HERE`.
+// Servers that cannot serve it yet, for example while they backfill those
+// indexes, fail with `UNAVAILABLE` and reason `NOT_READY`.
+type ListObjectVersionsRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Required. The `ObjectId` of the object whose versions to list.
+	ObjectId *string `protobuf:"bytes,1,opt,name=object_id,json=objectId,proto3,oneof" json:"object_id,omitempty"`
+	// Mask for each live version's `object`. Defaults to
+	// `object_id,version,digest`. Does not apply to `removal`.
+	ReadMask *fieldmaskpb.FieldMask `protobuf:"bytes,2,opt,name=read_mask,json=readMask,proto3,oneof" json:"read_mask,omitempty"`
+	// Optional. The listing's order is ascending version. The server sets the
+	// default and maximum `limit`; larger values are coerced to the maximum,
+	// and `0` to `1`. Cursors come from `ListObjectVersionsResponse.cursor` and
+	// are per object: a malformed cursor, or one for another object, fails with
+	// `INVALID_ARGUMENT`. Resume from the last `cursor` received.
+	// A cursor also records the listing's bounding checkpoint: the last
+	// checkpoint of the range when `end_checkpoint` is set and that checkpoint
+	// is indexed, else the highest checkpoint the server that returned it had
+	// indexed.
+	Options *QueryOptions `protobuf:"bytes,3,opt,name=options,proto3,oneof" json:"options,omitempty"`
+	// Optional. Start of the version range to list (inclusive).
+	StartVersion *uint64 `protobuf:"varint,4,opt,name=start_version,json=startVersion,proto3,oneof" json:"start_version,omitempty"`
+	// Optional. End of the version range to list (exclusive). Below
+	// `start_version` it fails with `INVALID_ARGUMENT`; equal to it, the range
+	// lists nothing.
+	EndVersion *uint64 `protobuf:"varint,5,opt,name=end_version,json=endVersion,proto3,oneof" json:"end_version,omitempty"`
+	// Mask for each `removal`, with paths `version`, `kind` and `transaction`.
+	// Defaults to `version,kind`.
+	RemovalReadMask *fieldmaskpb.FieldMask `protobuf:"bytes,7,opt,name=removal_read_mask,json=removalReadMask,proto3,oneof" json:"removal_read_mask,omitempty"`
+	// Optional. Start of the checkpoint range to list (inclusive): only
+	// versions written in this checkpoint or later. The listing covers the
+	// history written in the range, not the object's state at one checkpoint.
+	// If unset, the listing starts at the object's first version (on a server
+	// that prunes history, its oldest retained version).
+	StartCheckpoint *uint64 `protobuf:"varint,8,opt,name=start_checkpoint,json=startCheckpoint,proto3,oneof" json:"start_checkpoint,omitempty"`
+	// Optional. End of the checkpoint range to list (exclusive): only versions
+	// written before this checkpoint. Below `start_checkpoint` it fails with
+	// `INVALID_ARGUMENT`; equal to it, the range lists nothing. If unset, the
+	// range ends at the highest checkpoint the server has indexed.
+	//
+	// With `end_checkpoint` set, `QUERY_END_REASON_LEDGER_TIP` means the server
+	// stopped at its highest indexed checkpoint, short of `end_checkpoint`:
+	// retry later or on another replica.
+	EndCheckpoint *uint64 `protobuf:"varint,9,opt,name=end_checkpoint,json=endCheckpoint,proto3,oneof" json:"end_checkpoint,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListObjectVersionsRequest) Reset() {
+	*x = ListObjectVersionsRequest{}
+	mi := &file_sui_rpc_v2_ledger_service_proto_msgTypes[7]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListObjectVersionsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListObjectVersionsRequest) ProtoMessage() {}
+
+func (x *ListObjectVersionsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_sui_rpc_v2_ledger_service_proto_msgTypes[7]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListObjectVersionsRequest.ProtoReflect.Descriptor instead.
+func (*ListObjectVersionsRequest) Descriptor() ([]byte, []int) {
+	return file_sui_rpc_v2_ledger_service_proto_rawDescGZIP(), []int{7}
+}
+
+func (x *ListObjectVersionsRequest) GetObjectId() string {
+	if x != nil && x.ObjectId != nil {
+		return *x.ObjectId
+	}
+	return ""
+}
+
+func (x *ListObjectVersionsRequest) GetReadMask() *fieldmaskpb.FieldMask {
+	if x != nil {
+		return x.ReadMask
+	}
+	return nil
+}
+
+func (x *ListObjectVersionsRequest) GetOptions() *QueryOptions {
+	if x != nil {
+		return x.Options
+	}
+	return nil
+}
+
+func (x *ListObjectVersionsRequest) GetStartVersion() uint64 {
+	if x != nil && x.StartVersion != nil {
+		return *x.StartVersion
+	}
+	return 0
+}
+
+func (x *ListObjectVersionsRequest) GetEndVersion() uint64 {
+	if x != nil && x.EndVersion != nil {
+		return *x.EndVersion
+	}
+	return 0
+}
+
+func (x *ListObjectVersionsRequest) GetRemovalReadMask() *fieldmaskpb.FieldMask {
+	if x != nil {
+		return x.RemovalReadMask
+	}
+	return nil
+}
+
+func (x *ListObjectVersionsRequest) GetStartCheckpoint() uint64 {
+	if x != nil && x.StartCheckpoint != nil {
+		return *x.StartCheckpoint
+	}
+	return 0
+}
+
+func (x *ListObjectVersionsRequest) GetEndCheckpoint() uint64 {
+	if x != nil && x.EndCheckpoint != nil {
+		return *x.EndCheckpoint
+	}
+	return 0
+}
+
+// Response message for LedgerService.ListObjectVersions.
+//
+// Every frame carries a `cursor`. A frame that delivers an item sets `item`,
+// in ascending version order or in reverse for `ORDERING_DESCENDING`. `end`
+// is set exactly once, on the last frame; with `QUERY_END_REASON_ITEM_LIMIT`
+// it rides on the last item's frame, and otherwise the last frame leaves
+// `item` unset. In this listing:
+//
+//   - `QUERY_END_REASON_CHECKPOINT_BOUND`: reached `end_version` or
+//     `start_version`, the end of the checkpoint range, or the object's first
+//     version (on a server that prunes history, its oldest retained version).
+//   - `QUERY_END_REASON_CURSOR_BOUND`: reached the far cursor (`before`
+//     ascending, `after` descending).
+//   - `QUERY_END_REASON_LEDGER_TIP`: an ascending listing reached the highest
+//     checkpoint the server has indexed, below `end_checkpoint` if set; resume
+//     later from the last cursor received.
+type ListObjectVersionsResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The item a frame delivers. Unset on a frame that carries only `end`.
+	//
+	// Types that are valid to be assigned to Item:
+	//
+	//	*ListObjectVersionsResponse_Object
+	//	*ListObjectVersionsResponse_Removal
+	Item isListObjectVersionsResponse_Item `protobuf_oneof:"item"`
+	// The opaque resume position as of this frame, for use as `options.after`
+	// or `options.before`. Set on every frame, including the last. On a frame
+	// that sets `item`, it is that item's position; the last frame carries the
+	// position where the listing stopped, so a listing with no items still
+	// returns a resume cursor, and with `QUERY_END_REASON_CURSOR_BOUND` it is
+	// the far cursor. It records the listing's bounding checkpoint (see
+	// `ListObjectVersionsRequest.options`), not how far the listing has
+	// covered the ledger.
+	Cursor []byte `protobuf:"bytes,2,opt,name=cursor,proto3,oneof" json:"cursor,omitempty"`
+	// Set exactly once, on the final frame of a successful stream.
+	End           *QueryEnd `protobuf:"bytes,3,opt,name=end,proto3,oneof" json:"end,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListObjectVersionsResponse) Reset() {
+	*x = ListObjectVersionsResponse{}
+	mi := &file_sui_rpc_v2_ledger_service_proto_msgTypes[8]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListObjectVersionsResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListObjectVersionsResponse) ProtoMessage() {}
+
+func (x *ListObjectVersionsResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_sui_rpc_v2_ledger_service_proto_msgTypes[8]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListObjectVersionsResponse.ProtoReflect.Descriptor instead.
+func (*ListObjectVersionsResponse) Descriptor() ([]byte, []int) {
+	return file_sui_rpc_v2_ledger_service_proto_rawDescGZIP(), []int{8}
+}
+
+func (x *ListObjectVersionsResponse) GetItem() isListObjectVersionsResponse_Item {
+	if x != nil {
+		return x.Item
+	}
+	return nil
+}
+
+func (x *ListObjectVersionsResponse) GetObject() *Object {
+	if x != nil {
+		if x, ok := x.Item.(*ListObjectVersionsResponse_Object); ok {
+			return x.Object
+		}
+	}
+	return nil
+}
+
+func (x *ListObjectVersionsResponse) GetRemoval() *ObjectRemoval {
+	if x != nil {
+		if x, ok := x.Item.(*ListObjectVersionsResponse_Removal); ok {
+			return x.Removal
+		}
+	}
+	return nil
+}
+
+func (x *ListObjectVersionsResponse) GetCursor() []byte {
+	if x != nil {
+		return x.Cursor
+	}
+	return nil
+}
+
+func (x *ListObjectVersionsResponse) GetEnd() *QueryEnd {
+	if x != nil {
+		return x.End
+	}
+	return nil
+}
+
+type isListObjectVersionsResponse_Item interface {
+	isListObjectVersionsResponse_Item()
+}
+
+type ListObjectVersionsResponse_Object struct {
+	// A live version, with the fields selected by `read_mask`.
+	Object *Object `protobuf:"bytes,1,opt,name=object,proto3,oneof"`
+}
+
+type ListObjectVersionsResponse_Removal struct {
+	// A version at which the object was deleted or wrapped, with the fields
+	// selected by `removal_read_mask`.
+	Removal *ObjectRemoval `protobuf:"bytes,4,opt,name=removal,proto3,oneof"`
+}
+
+func (*ListObjectVersionsResponse_Object) isListObjectVersionsResponse_Item() {}
+
+func (*ListObjectVersionsResponse_Removal) isListObjectVersionsResponse_Item() {}
+
+// A version at which an object was deleted or wrapped, listed by
+// `ListObjectVersions`. The object has no contents at this version.
+type ObjectRemoval struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The version the removing transaction assigned the object.
+	Version *uint64 `protobuf:"varint,1,opt,name=version,proto3,oneof" json:"version,omitempty"`
+	// How the object was removed.
+	Kind *ObjectRemoval_Kind `protobuf:"varint,2,opt,name=kind,proto3,enum=sui.rpc.v2.ObjectRemoval_Kind,oneof" json:"kind,omitempty"`
+	// The digest of the transaction that deleted or wrapped the object. Set
+	// only when `ListObjectVersionsRequest.removal_read_mask` selects it, and
+	// then always set.
+	Transaction   *string `protobuf:"bytes,3,opt,name=transaction,proto3,oneof" json:"transaction,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ObjectRemoval) Reset() {
+	*x = ObjectRemoval{}
+	mi := &file_sui_rpc_v2_ledger_service_proto_msgTypes[9]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ObjectRemoval) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ObjectRemoval) ProtoMessage() {}
+
+func (x *ObjectRemoval) ProtoReflect() protoreflect.Message {
+	mi := &file_sui_rpc_v2_ledger_service_proto_msgTypes[9]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ObjectRemoval.ProtoReflect.Descriptor instead.
+func (*ObjectRemoval) Descriptor() ([]byte, []int) {
+	return file_sui_rpc_v2_ledger_service_proto_rawDescGZIP(), []int{9}
+}
+
+func (x *ObjectRemoval) GetVersion() uint64 {
+	if x != nil && x.Version != nil {
+		return *x.Version
+	}
+	return 0
+}
+
+func (x *ObjectRemoval) GetKind() ObjectRemoval_Kind {
+	if x != nil && x.Kind != nil {
+		return *x.Kind
+	}
+	return ObjectRemoval_KIND_UNKNOWN
+}
+
+func (x *ObjectRemoval) GetTransaction() string {
+	if x != nil && x.Transaction != nil {
+		return *x.Transaction
+	}
+	return ""
+}
+
+// A server that prunes history refuses a transaction it can place in a
+// checkpoint below its lowest available checkpoint with `OUT_OF_RANGE` and
+// reason `BELOW_EARLIEST_AVAILABLE`. A transaction it can no longer find, or
+// one above its latest checkpoint, is `NOT_FOUND`.
 type GetTransactionRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Required. The digest of the requested transaction.
@@ -479,7 +1032,7 @@ type GetTransactionRequest struct {
 
 func (x *GetTransactionRequest) Reset() {
 	*x = GetTransactionRequest{}
-	mi := &file_sui_rpc_v2_ledger_service_proto_msgTypes[7]
+	mi := &file_sui_rpc_v2_ledger_service_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -491,7 +1044,7 @@ func (x *GetTransactionRequest) String() string {
 func (*GetTransactionRequest) ProtoMessage() {}
 
 func (x *GetTransactionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_sui_rpc_v2_ledger_service_proto_msgTypes[7]
+	mi := &file_sui_rpc_v2_ledger_service_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -504,7 +1057,7 @@ func (x *GetTransactionRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetTransactionRequest.ProtoReflect.Descriptor instead.
 func (*GetTransactionRequest) Descriptor() ([]byte, []int) {
-	return file_sui_rpc_v2_ledger_service_proto_rawDescGZIP(), []int{7}
+	return file_sui_rpc_v2_ledger_service_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *GetTransactionRequest) GetDigest() string {
@@ -530,7 +1083,7 @@ type GetTransactionResponse struct {
 
 func (x *GetTransactionResponse) Reset() {
 	*x = GetTransactionResponse{}
-	mi := &file_sui_rpc_v2_ledger_service_proto_msgTypes[8]
+	mi := &file_sui_rpc_v2_ledger_service_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -542,7 +1095,7 @@ func (x *GetTransactionResponse) String() string {
 func (*GetTransactionResponse) ProtoMessage() {}
 
 func (x *GetTransactionResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_sui_rpc_v2_ledger_service_proto_msgTypes[8]
+	mi := &file_sui_rpc_v2_ledger_service_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -555,7 +1108,7 @@ func (x *GetTransactionResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetTransactionResponse.ProtoReflect.Descriptor instead.
 func (*GetTransactionResponse) Descriptor() ([]byte, []int) {
-	return file_sui_rpc_v2_ledger_service_proto_rawDescGZIP(), []int{8}
+	return file_sui_rpc_v2_ledger_service_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *GetTransactionResponse) GetTransaction() *ExecutedTransaction {
@@ -565,6 +1118,7 @@ func (x *GetTransactionResponse) GetTransaction() *ExecutedTransaction {
 	return nil
 }
 
+// Each transaction is answered as by `GetTransaction`, in its own result.
 type BatchGetTransactionsRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Required. The digests of the requested transactions.
@@ -578,7 +1132,7 @@ type BatchGetTransactionsRequest struct {
 
 func (x *BatchGetTransactionsRequest) Reset() {
 	*x = BatchGetTransactionsRequest{}
-	mi := &file_sui_rpc_v2_ledger_service_proto_msgTypes[9]
+	mi := &file_sui_rpc_v2_ledger_service_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -590,7 +1144,7 @@ func (x *BatchGetTransactionsRequest) String() string {
 func (*BatchGetTransactionsRequest) ProtoMessage() {}
 
 func (x *BatchGetTransactionsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_sui_rpc_v2_ledger_service_proto_msgTypes[9]
+	mi := &file_sui_rpc_v2_ledger_service_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -603,7 +1157,7 @@ func (x *BatchGetTransactionsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BatchGetTransactionsRequest.ProtoReflect.Descriptor instead.
 func (*BatchGetTransactionsRequest) Descriptor() ([]byte, []int) {
-	return file_sui_rpc_v2_ledger_service_proto_rawDescGZIP(), []int{9}
+	return file_sui_rpc_v2_ledger_service_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *BatchGetTransactionsRequest) GetDigests() []string {
@@ -629,7 +1183,7 @@ type BatchGetTransactionsResponse struct {
 
 func (x *BatchGetTransactionsResponse) Reset() {
 	*x = BatchGetTransactionsResponse{}
-	mi := &file_sui_rpc_v2_ledger_service_proto_msgTypes[10]
+	mi := &file_sui_rpc_v2_ledger_service_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -641,7 +1195,7 @@ func (x *BatchGetTransactionsResponse) String() string {
 func (*BatchGetTransactionsResponse) ProtoMessage() {}
 
 func (x *BatchGetTransactionsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_sui_rpc_v2_ledger_service_proto_msgTypes[10]
+	mi := &file_sui_rpc_v2_ledger_service_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -654,7 +1208,7 @@ func (x *BatchGetTransactionsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BatchGetTransactionsResponse.ProtoReflect.Descriptor instead.
 func (*BatchGetTransactionsResponse) Descriptor() ([]byte, []int) {
-	return file_sui_rpc_v2_ledger_service_proto_rawDescGZIP(), []int{10}
+	return file_sui_rpc_v2_ledger_service_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *BatchGetTransactionsResponse) GetTransactions() []*GetTransactionResult {
@@ -677,7 +1231,7 @@ type GetTransactionResult struct {
 
 func (x *GetTransactionResult) Reset() {
 	*x = GetTransactionResult{}
-	mi := &file_sui_rpc_v2_ledger_service_proto_msgTypes[11]
+	mi := &file_sui_rpc_v2_ledger_service_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -689,7 +1243,7 @@ func (x *GetTransactionResult) String() string {
 func (*GetTransactionResult) ProtoMessage() {}
 
 func (x *GetTransactionResult) ProtoReflect() protoreflect.Message {
-	mi := &file_sui_rpc_v2_ledger_service_proto_msgTypes[11]
+	mi := &file_sui_rpc_v2_ledger_service_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -702,7 +1256,7 @@ func (x *GetTransactionResult) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetTransactionResult.ProtoReflect.Descriptor instead.
 func (*GetTransactionResult) Descriptor() ([]byte, []int) {
-	return file_sui_rpc_v2_ledger_service_proto_rawDescGZIP(), []int{11}
+	return file_sui_rpc_v2_ledger_service_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *GetTransactionResult) GetResult() isGetTransactionResult_Result {
@@ -746,6 +1300,11 @@ func (*GetTransactionResult_Transaction) isGetTransactionResult_Result() {}
 
 func (*GetTransactionResult_Error) isGetTransactionResult_Result() {}
 
+// A server that prunes history refuses a checkpoint below its lowest
+// available checkpoint with `OUT_OF_RANGE` and reason
+// `BELOW_EARLIEST_AVAILABLE`: by `sequence_number` always, by `digest` while
+// it can still find the checkpoint. A digest it can no longer find is
+// `NOT_FOUND`.
 type GetCheckpointRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// If neither is provided, return the latest
@@ -764,7 +1323,7 @@ type GetCheckpointRequest struct {
 
 func (x *GetCheckpointRequest) Reset() {
 	*x = GetCheckpointRequest{}
-	mi := &file_sui_rpc_v2_ledger_service_proto_msgTypes[12]
+	mi := &file_sui_rpc_v2_ledger_service_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -776,7 +1335,7 @@ func (x *GetCheckpointRequest) String() string {
 func (*GetCheckpointRequest) ProtoMessage() {}
 
 func (x *GetCheckpointRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_sui_rpc_v2_ledger_service_proto_msgTypes[12]
+	mi := &file_sui_rpc_v2_ledger_service_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -789,7 +1348,7 @@ func (x *GetCheckpointRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetCheckpointRequest.ProtoReflect.Descriptor instead.
 func (*GetCheckpointRequest) Descriptor() ([]byte, []int) {
-	return file_sui_rpc_v2_ledger_service_proto_rawDescGZIP(), []int{12}
+	return file_sui_rpc_v2_ledger_service_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *GetCheckpointRequest) GetCheckpointId() isGetCheckpointRequest_CheckpointId {
@@ -851,7 +1410,7 @@ type GetCheckpointResponse struct {
 
 func (x *GetCheckpointResponse) Reset() {
 	*x = GetCheckpointResponse{}
-	mi := &file_sui_rpc_v2_ledger_service_proto_msgTypes[13]
+	mi := &file_sui_rpc_v2_ledger_service_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -863,7 +1422,7 @@ func (x *GetCheckpointResponse) String() string {
 func (*GetCheckpointResponse) ProtoMessage() {}
 
 func (x *GetCheckpointResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_sui_rpc_v2_ledger_service_proto_msgTypes[13]
+	mi := &file_sui_rpc_v2_ledger_service_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -876,7 +1435,7 @@ func (x *GetCheckpointResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetCheckpointResponse.ProtoReflect.Descriptor instead.
 func (*GetCheckpointResponse) Descriptor() ([]byte, []int) {
-	return file_sui_rpc_v2_ledger_service_proto_rawDescGZIP(), []int{13}
+	return file_sui_rpc_v2_ledger_service_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *GetCheckpointResponse) GetCheckpoint() *Checkpoint {
@@ -888,11 +1447,17 @@ func (x *GetCheckpointResponse) GetCheckpoint() *Checkpoint {
 
 type GetEpochRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// The requested epoch.
-	// If no epoch is provided the current epoch will be returned.
+	// The requested epoch. If unset, the current epoch: on fullnodes the epoch
+	// of their live state, and on kv-rpc the epoch of the highest checkpoint it
+	// has indexed. Apart from a fullnode's live epoch, which it answers even
+	// before its RPC index records it, an epoch the server has not reached or
+	// has not indexed fails with `NOT_FOUND`. Servers without RPC indexes fail
+	// a request for a past epoch with `UNIMPLEMENTED` and reason
+	// `NOT_SERVED_HERE`.
 	Epoch *uint64 `protobuf:"varint,1,opt,name=epoch,proto3,oneof" json:"epoch,omitempty"`
-	// Mask specifying which fields to read.
-	// If no mask is specified, defaults to `epoch`.
+	// Mask specifying which fields to read. If no mask is specified, defaults
+	// to `epoch`, `first_checkpoint`, `last_checkpoint`, `start`, `end`,
+	// `reference_gas_price` and `protocol_config.protocol_version`.
 	ReadMask      *fieldmaskpb.FieldMask `protobuf:"bytes,2,opt,name=read_mask,json=readMask,proto3,oneof" json:"read_mask,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -900,7 +1465,7 @@ type GetEpochRequest struct {
 
 func (x *GetEpochRequest) Reset() {
 	*x = GetEpochRequest{}
-	mi := &file_sui_rpc_v2_ledger_service_proto_msgTypes[14]
+	mi := &file_sui_rpc_v2_ledger_service_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -912,7 +1477,7 @@ func (x *GetEpochRequest) String() string {
 func (*GetEpochRequest) ProtoMessage() {}
 
 func (x *GetEpochRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_sui_rpc_v2_ledger_service_proto_msgTypes[14]
+	mi := &file_sui_rpc_v2_ledger_service_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -925,7 +1490,7 @@ func (x *GetEpochRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetEpochRequest.ProtoReflect.Descriptor instead.
 func (*GetEpochRequest) Descriptor() ([]byte, []int) {
-	return file_sui_rpc_v2_ledger_service_proto_rawDescGZIP(), []int{14}
+	return file_sui_rpc_v2_ledger_service_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *GetEpochRequest) GetEpoch() uint64 {
@@ -951,7 +1516,7 @@ type GetEpochResponse struct {
 
 func (x *GetEpochResponse) Reset() {
 	*x = GetEpochResponse{}
-	mi := &file_sui_rpc_v2_ledger_service_proto_msgTypes[15]
+	mi := &file_sui_rpc_v2_ledger_service_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -963,7 +1528,7 @@ func (x *GetEpochResponse) String() string {
 func (*GetEpochResponse) ProtoMessage() {}
 
 func (x *GetEpochResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_sui_rpc_v2_ledger_service_proto_msgTypes[15]
+	mi := &file_sui_rpc_v2_ledger_service_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -976,12 +1541,112 @@ func (x *GetEpochResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetEpochResponse.ProtoReflect.Descriptor instead.
 func (*GetEpochResponse) Descriptor() ([]byte, []int) {
-	return file_sui_rpc_v2_ledger_service_proto_rawDescGZIP(), []int{15}
+	return file_sui_rpc_v2_ledger_service_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *GetEpochResponse) GetEpoch() *Epoch {
 	if x != nil {
 		return x.Epoch
+	}
+	return nil
+}
+
+type GetProtocolConfigRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The requested protocol version. If unset, the current version (see
+	// `LedgerService.GetProtocolConfig`).
+	Version *uint64 `protobuf:"varint,1,opt,name=version,proto3,oneof" json:"version,omitempty"`
+	// Mask specifying which fields to read.
+	// If no mask is specified, defaults to `protocol_version`.
+	ReadMask      *fieldmaskpb.FieldMask `protobuf:"bytes,2,opt,name=read_mask,json=readMask,proto3,oneof" json:"read_mask,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetProtocolConfigRequest) Reset() {
+	*x = GetProtocolConfigRequest{}
+	mi := &file_sui_rpc_v2_ledger_service_proto_msgTypes[19]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetProtocolConfigRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetProtocolConfigRequest) ProtoMessage() {}
+
+func (x *GetProtocolConfigRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_sui_rpc_v2_ledger_service_proto_msgTypes[19]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetProtocolConfigRequest.ProtoReflect.Descriptor instead.
+func (*GetProtocolConfigRequest) Descriptor() ([]byte, []int) {
+	return file_sui_rpc_v2_ledger_service_proto_rawDescGZIP(), []int{19}
+}
+
+func (x *GetProtocolConfigRequest) GetVersion() uint64 {
+	if x != nil && x.Version != nil {
+		return *x.Version
+	}
+	return 0
+}
+
+func (x *GetProtocolConfigRequest) GetReadMask() *fieldmaskpb.FieldMask {
+	if x != nil {
+		return x.ReadMask
+	}
+	return nil
+}
+
+type GetProtocolConfigResponse struct {
+	state          protoimpl.MessageState `protogen:"open.v1"`
+	ProtocolConfig *ProtocolConfig        `protobuf:"bytes,1,opt,name=protocol_config,json=protocolConfig,proto3,oneof" json:"protocol_config,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
+}
+
+func (x *GetProtocolConfigResponse) Reset() {
+	*x = GetProtocolConfigResponse{}
+	mi := &file_sui_rpc_v2_ledger_service_proto_msgTypes[20]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetProtocolConfigResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetProtocolConfigResponse) ProtoMessage() {}
+
+func (x *GetProtocolConfigResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_sui_rpc_v2_ledger_service_proto_msgTypes[20]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetProtocolConfigResponse.ProtoReflect.Descriptor instead.
+func (*GetProtocolConfigResponse) Descriptor() ([]byte, []int) {
+	return file_sui_rpc_v2_ledger_service_proto_rawDescGZIP(), []int{20}
+}
+
+func (x *GetProtocolConfigResponse) GetProtocolConfig() *ProtocolConfig {
+	if x != nil {
+		return x.ProtocolConfig
 	}
 	return nil
 }
@@ -1014,7 +1679,7 @@ type ListCheckpointsRequest struct {
 
 func (x *ListCheckpointsRequest) Reset() {
 	*x = ListCheckpointsRequest{}
-	mi := &file_sui_rpc_v2_ledger_service_proto_msgTypes[16]
+	mi := &file_sui_rpc_v2_ledger_service_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1026,7 +1691,7 @@ func (x *ListCheckpointsRequest) String() string {
 func (*ListCheckpointsRequest) ProtoMessage() {}
 
 func (x *ListCheckpointsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_sui_rpc_v2_ledger_service_proto_msgTypes[16]
+	mi := &file_sui_rpc_v2_ledger_service_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1039,7 +1704,7 @@ func (x *ListCheckpointsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListCheckpointsRequest.ProtoReflect.Descriptor instead.
 func (*ListCheckpointsRequest) Descriptor() ([]byte, []int) {
-	return file_sui_rpc_v2_ledger_service_proto_rawDescGZIP(), []int{16}
+	return file_sui_rpc_v2_ledger_service_proto_rawDescGZIP(), []int{21}
 }
 
 func (x *ListCheckpointsRequest) GetReadMask() *fieldmaskpb.FieldMask {
@@ -1103,7 +1768,7 @@ type ListCheckpointsResponse struct {
 
 func (x *ListCheckpointsResponse) Reset() {
 	*x = ListCheckpointsResponse{}
-	mi := &file_sui_rpc_v2_ledger_service_proto_msgTypes[17]
+	mi := &file_sui_rpc_v2_ledger_service_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1115,7 +1780,7 @@ func (x *ListCheckpointsResponse) String() string {
 func (*ListCheckpointsResponse) ProtoMessage() {}
 
 func (x *ListCheckpointsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_sui_rpc_v2_ledger_service_proto_msgTypes[17]
+	mi := &file_sui_rpc_v2_ledger_service_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1128,7 +1793,7 @@ func (x *ListCheckpointsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListCheckpointsResponse.ProtoReflect.Descriptor instead.
 func (*ListCheckpointsResponse) Descriptor() ([]byte, []int) {
-	return file_sui_rpc_v2_ledger_service_proto_rawDescGZIP(), []int{17}
+	return file_sui_rpc_v2_ledger_service_proto_rawDescGZIP(), []int{22}
 }
 
 func (x *ListCheckpointsResponse) GetCheckpoint() *Checkpoint {
@@ -1212,7 +1877,7 @@ type ListTransactionsRequest struct {
 
 func (x *ListTransactionsRequest) Reset() {
 	*x = ListTransactionsRequest{}
-	mi := &file_sui_rpc_v2_ledger_service_proto_msgTypes[18]
+	mi := &file_sui_rpc_v2_ledger_service_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1224,7 +1889,7 @@ func (x *ListTransactionsRequest) String() string {
 func (*ListTransactionsRequest) ProtoMessage() {}
 
 func (x *ListTransactionsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_sui_rpc_v2_ledger_service_proto_msgTypes[18]
+	mi := &file_sui_rpc_v2_ledger_service_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1237,7 +1902,7 @@ func (x *ListTransactionsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListTransactionsRequest.ProtoReflect.Descriptor instead.
 func (*ListTransactionsRequest) Descriptor() ([]byte, []int) {
-	return file_sui_rpc_v2_ledger_service_proto_rawDescGZIP(), []int{18}
+	return file_sui_rpc_v2_ledger_service_proto_rawDescGZIP(), []int{23}
 }
 
 func (x *ListTransactionsRequest) GetReadMask() *fieldmaskpb.FieldMask {
@@ -1316,7 +1981,7 @@ type ListTransactionsResponse struct {
 
 func (x *ListTransactionsResponse) Reset() {
 	*x = ListTransactionsResponse{}
-	mi := &file_sui_rpc_v2_ledger_service_proto_msgTypes[19]
+	mi := &file_sui_rpc_v2_ledger_service_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1328,7 +1993,7 @@ func (x *ListTransactionsResponse) String() string {
 func (*ListTransactionsResponse) ProtoMessage() {}
 
 func (x *ListTransactionsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_sui_rpc_v2_ledger_service_proto_msgTypes[19]
+	mi := &file_sui_rpc_v2_ledger_service_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1341,7 +2006,7 @@ func (x *ListTransactionsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListTransactionsResponse.ProtoReflect.Descriptor instead.
 func (*ListTransactionsResponse) Descriptor() ([]byte, []int) {
-	return file_sui_rpc_v2_ledger_service_proto_rawDescGZIP(), []int{19}
+	return file_sui_rpc_v2_ledger_service_proto_rawDescGZIP(), []int{24}
 }
 
 func (x *ListTransactionsResponse) GetTransaction() *ExecutedTransaction {
@@ -1445,7 +2110,7 @@ type ListEventsRequest struct {
 
 func (x *ListEventsRequest) Reset() {
 	*x = ListEventsRequest{}
-	mi := &file_sui_rpc_v2_ledger_service_proto_msgTypes[20]
+	mi := &file_sui_rpc_v2_ledger_service_proto_msgTypes[25]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1457,7 +2122,7 @@ func (x *ListEventsRequest) String() string {
 func (*ListEventsRequest) ProtoMessage() {}
 
 func (x *ListEventsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_sui_rpc_v2_ledger_service_proto_msgTypes[20]
+	mi := &file_sui_rpc_v2_ledger_service_proto_msgTypes[25]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1470,7 +2135,7 @@ func (x *ListEventsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListEventsRequest.ProtoReflect.Descriptor instead.
 func (*ListEventsRequest) Descriptor() ([]byte, []int) {
-	return file_sui_rpc_v2_ledger_service_proto_rawDescGZIP(), []int{20}
+	return file_sui_rpc_v2_ledger_service_proto_rawDescGZIP(), []int{25}
 }
 
 func (x *ListEventsRequest) GetReadMask() *fieldmaskpb.FieldMask {
@@ -1565,7 +2230,7 @@ type ListEventsResponse struct {
 
 func (x *ListEventsResponse) Reset() {
 	*x = ListEventsResponse{}
-	mi := &file_sui_rpc_v2_ledger_service_proto_msgTypes[21]
+	mi := &file_sui_rpc_v2_ledger_service_proto_msgTypes[26]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1577,7 +2242,7 @@ func (x *ListEventsResponse) String() string {
 func (*ListEventsResponse) ProtoMessage() {}
 
 func (x *ListEventsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_sui_rpc_v2_ledger_service_proto_msgTypes[21]
+	mi := &file_sui_rpc_v2_ledger_service_proto_msgTypes[26]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1590,7 +2255,7 @@ func (x *ListEventsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListEventsResponse.ProtoReflect.Descriptor instead.
 func (*ListEventsResponse) Descriptor() ([]byte, []int) {
-	return file_sui_rpc_v2_ledger_service_proto_rawDescGZIP(), []int{21}
+	return file_sui_rpc_v2_ledger_service_proto_rawDescGZIP(), []int{26}
 }
 
 func (x *ListEventsResponse) GetEvent() *Event {
@@ -1619,7 +2284,7 @@ var File_sui_rpc_v2_ledger_service_proto protoreflect.FileDescriptor
 const file_sui_rpc_v2_ledger_service_proto_rawDesc = "" +
 	"\n" +
 	"\x1fsui/rpc/v2/ledger_service.proto\x12\n" +
-	"sui.rpc.v2\x1a google/protobuf/field_mask.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x17google/rpc/status.proto\x1a\x1bsui/rpc/v2/checkpoint.proto\x1a\x16sui/rpc/v2/epoch.proto\x1a\x16sui/rpc/v2/event.proto\x1a%sui/rpc/v2/executed_transaction.proto\x1a\x17sui/rpc/v2/filter.proto\x1a\x17sui/rpc/v2/object.proto\x1a\x1esui/rpc/v2/query_options.proto\"\x17\n" +
+	"sui.rpc.v2\x1a google/protobuf/field_mask.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x17google/rpc/status.proto\x1a\x1bsui/rpc/v2/checkpoint.proto\x1a\x16sui/rpc/v2/epoch.proto\x1a\x16sui/rpc/v2/event.proto\x1a%sui/rpc/v2/executed_transaction.proto\x1a\x17sui/rpc/v2/filter.proto\x1a\x17sui/rpc/v2/object.proto\x1a sui/rpc/v2/protocol_config.proto\x1a\x1esui/rpc/v2/query_options.proto\"\x17\n" +
 	"\x15GetServiceInfoRequest\"\xad\x04\n" +
 	"\x16GetServiceInfoResponse\x12\x1e\n" +
 	"\bchain_id\x18\x01 \x01(\tH\x00R\achainId\x88\x01\x01\x12\x19\n" +
@@ -1638,17 +2303,22 @@ const file_sui_rpc_v2_ledger_service_proto_rawDesc = "" +
 	"_timestampB\x1e\n" +
 	"\x1c_lowest_available_checkpointB&\n" +
 	"$_lowest_available_checkpoint_objectsB\t\n" +
-	"\a_server\"\xb9\x01\n" +
+	"\a_server\"\xab\x02\n" +
 	"\x10GetObjectRequest\x12 \n" +
 	"\tobject_id\x18\x01 \x01(\tH\x00R\bobjectId\x88\x01\x01\x12\x1d\n" +
 	"\aversion\x18\x02 \x01(\x04H\x01R\aversion\x88\x01\x01\x12<\n" +
-	"\tread_mask\x18\x03 \x01(\v2\x1a.google.protobuf.FieldMaskH\x02R\breadMask\x88\x01\x01B\f\n" +
+	"\tread_mask\x18\x03 \x01(\v2\x1a.google.protobuf.FieldMaskH\x02R\breadMask\x88\x01\x01\x12(\n" +
+	"\rat_checkpoint\x18\x04 \x01(\x04H\x03R\fatCheckpoint\x88\x01\x01\x12$\n" +
+	"\vmax_version\x18\x05 \x01(\x04H\x04R\n" +
+	"maxVersion\x88\x01\x01B\f\n" +
 	"\n" +
 	"_object_idB\n" +
 	"\n" +
 	"\b_versionB\f\n" +
 	"\n" +
-	"_read_mask\"O\n" +
+	"_read_maskB\x10\n" +
+	"\x0e_at_checkpointB\x0e\n" +
+	"\f_max_version\"O\n" +
 	"\x11GetObjectResponse\x12/\n" +
 	"\x06object\x18\x01 \x01(\v2\x12.sui.rpc.v2.ObjectH\x00R\x06object\x88\x01\x01B\t\n" +
 	"\a_object\"\x9e\x01\n" +
@@ -1662,7 +2332,48 @@ const file_sui_rpc_v2_ledger_service_proto_rawDesc = "" +
 	"\x0fGetObjectResult\x12,\n" +
 	"\x06object\x18\x01 \x01(\v2\x12.sui.rpc.v2.ObjectH\x00R\x06object\x12*\n" +
 	"\x05error\x18\x02 \x01(\v2\x12.google.rpc.StatusH\x00R\x05errorB\b\n" +
-	"\x06result\"\x8b\x01\n" +
+	"\x06result\"\xbb\x04\n" +
+	"\x19ListObjectVersionsRequest\x12 \n" +
+	"\tobject_id\x18\x01 \x01(\tH\x00R\bobjectId\x88\x01\x01\x12<\n" +
+	"\tread_mask\x18\x02 \x01(\v2\x1a.google.protobuf.FieldMaskH\x01R\breadMask\x88\x01\x01\x127\n" +
+	"\aoptions\x18\x03 \x01(\v2\x18.sui.rpc.v2.QueryOptionsH\x02R\aoptions\x88\x01\x01\x12(\n" +
+	"\rstart_version\x18\x04 \x01(\x04H\x03R\fstartVersion\x88\x01\x01\x12$\n" +
+	"\vend_version\x18\x05 \x01(\x04H\x04R\n" +
+	"endVersion\x88\x01\x01\x12K\n" +
+	"\x11removal_read_mask\x18\a \x01(\v2\x1a.google.protobuf.FieldMaskH\x05R\x0fremovalReadMask\x88\x01\x01\x12.\n" +
+	"\x10start_checkpoint\x18\b \x01(\x04H\x06R\x0fstartCheckpoint\x88\x01\x01\x12*\n" +
+	"\x0eend_checkpoint\x18\t \x01(\x04H\aR\rendCheckpoint\x88\x01\x01B\f\n" +
+	"\n" +
+	"_object_idB\f\n" +
+	"\n" +
+	"_read_maskB\n" +
+	"\n" +
+	"\b_optionsB\x10\n" +
+	"\x0e_start_versionB\x0e\n" +
+	"\f_end_versionB\x14\n" +
+	"\x12_removal_read_maskB\x13\n" +
+	"\x11_start_checkpointB\x11\n" +
+	"\x0f_end_checkpointJ\x04\b\x06\x10\a\"\xe6\x01\n" +
+	"\x1aListObjectVersionsResponse\x12,\n" +
+	"\x06object\x18\x01 \x01(\v2\x12.sui.rpc.v2.ObjectH\x00R\x06object\x125\n" +
+	"\aremoval\x18\x04 \x01(\v2\x19.sui.rpc.v2.ObjectRemovalH\x00R\aremoval\x12\x1b\n" +
+	"\x06cursor\x18\x02 \x01(\fH\x01R\x06cursor\x88\x01\x01\x12+\n" +
+	"\x03end\x18\x03 \x01(\v2\x14.sui.rpc.v2.QueryEndH\x02R\x03end\x88\x01\x01B\x06\n" +
+	"\x04itemB\t\n" +
+	"\a_cursorB\x06\n" +
+	"\x04_end\"\xe7\x01\n" +
+	"\rObjectRemoval\x12\x1d\n" +
+	"\aversion\x18\x01 \x01(\x04H\x00R\aversion\x88\x01\x01\x127\n" +
+	"\x04kind\x18\x02 \x01(\x0e2\x1e.sui.rpc.v2.ObjectRemoval.KindH\x01R\x04kind\x88\x01\x01\x12%\n" +
+	"\vtransaction\x18\x03 \x01(\tH\x02R\vtransaction\x88\x01\x01\"2\n" +
+	"\x04Kind\x12\x10\n" +
+	"\fKIND_UNKNOWN\x10\x00\x12\v\n" +
+	"\aDELETED\x10\x01\x12\v\n" +
+	"\aWRAPPED\x10\x02B\n" +
+	"\n" +
+	"\b_versionB\a\n" +
+	"\x05_kindB\x0e\n" +
+	"\f_transaction\"\x8b\x01\n" +
 	"\x15GetTransactionRequest\x12\x1b\n" +
 	"\x06digest\x18\x01 \x01(\tH\x00R\x06digest\x88\x01\x01\x12<\n" +
 	"\tread_mask\x18\x02 \x01(\v2\x1a.google.protobuf.FieldMaskH\x01R\breadMask\x88\x01\x01B\t\n" +
@@ -1703,7 +2414,17 @@ const file_sui_rpc_v2_ledger_service_proto_rawDesc = "" +
 	"_read_mask\"J\n" +
 	"\x10GetEpochResponse\x12,\n" +
 	"\x05epoch\x18\x01 \x01(\v2\x11.sui.rpc.v2.EpochH\x00R\x05epoch\x88\x01\x01B\b\n" +
-	"\x06_epoch\"\xf4\x02\n" +
+	"\x06_epoch\"\x91\x01\n" +
+	"\x18GetProtocolConfigRequest\x12\x1d\n" +
+	"\aversion\x18\x01 \x01(\x04H\x00R\aversion\x88\x01\x01\x12<\n" +
+	"\tread_mask\x18\x02 \x01(\v2\x1a.google.protobuf.FieldMaskH\x01R\breadMask\x88\x01\x01B\n" +
+	"\n" +
+	"\b_versionB\f\n" +
+	"\n" +
+	"_read_mask\"y\n" +
+	"\x19GetProtocolConfigResponse\x12H\n" +
+	"\x0fprotocol_config\x18\x01 \x01(\v2\x1a.sui.rpc.v2.ProtocolConfigH\x00R\x0eprotocolConfig\x88\x01\x01B\x12\n" +
+	"\x10_protocol_config\"\xf4\x02\n" +
 	"\x16ListCheckpointsRequest\x12<\n" +
 	"\tread_mask\x18\x01 \x01(\v2\x1a.google.protobuf.FieldMaskH\x00R\breadMask\x88\x01\x01\x12.\n" +
 	"\x10start_checkpoint\x18\x02 \x01(\x04H\x01R\x0fstartCheckpoint\x88\x01\x01\x12*\n" +
@@ -1780,15 +2501,17 @@ const file_sui_rpc_v2_ledger_service_proto_rawDesc = "" +
 	"\x06_eventB\f\n" +
 	"\n" +
 	"_watermarkB\x06\n" +
-	"\x04_end2\xfd\x06\n" +
+	"\x04_end2\xc6\b\n" +
 	"\rLedgerService\x12W\n" +
 	"\x0eGetServiceInfo\x12!.sui.rpc.v2.GetServiceInfoRequest\x1a\".sui.rpc.v2.GetServiceInfoResponse\x12H\n" +
 	"\tGetObject\x12\x1c.sui.rpc.v2.GetObjectRequest\x1a\x1d.sui.rpc.v2.GetObjectResponse\x12Z\n" +
-	"\x0fBatchGetObjects\x12\".sui.rpc.v2.BatchGetObjectsRequest\x1a#.sui.rpc.v2.BatchGetObjectsResponse\x12W\n" +
+	"\x0fBatchGetObjects\x12\".sui.rpc.v2.BatchGetObjectsRequest\x1a#.sui.rpc.v2.BatchGetObjectsResponse\x12e\n" +
+	"\x12ListObjectVersions\x12%.sui.rpc.v2.ListObjectVersionsRequest\x1a&.sui.rpc.v2.ListObjectVersionsResponse0\x01\x12W\n" +
 	"\x0eGetTransaction\x12!.sui.rpc.v2.GetTransactionRequest\x1a\".sui.rpc.v2.GetTransactionResponse\x12i\n" +
 	"\x14BatchGetTransactions\x12'.sui.rpc.v2.BatchGetTransactionsRequest\x1a(.sui.rpc.v2.BatchGetTransactionsResponse\x12T\n" +
 	"\rGetCheckpoint\x12 .sui.rpc.v2.GetCheckpointRequest\x1a!.sui.rpc.v2.GetCheckpointResponse\x12E\n" +
-	"\bGetEpoch\x12\x1b.sui.rpc.v2.GetEpochRequest\x1a\x1c.sui.rpc.v2.GetEpochResponse\x12\\\n" +
+	"\bGetEpoch\x12\x1b.sui.rpc.v2.GetEpochRequest\x1a\x1c.sui.rpc.v2.GetEpochResponse\x12`\n" +
+	"\x11GetProtocolConfig\x12$.sui.rpc.v2.GetProtocolConfigRequest\x1a%.sui.rpc.v2.GetProtocolConfigResponse\x12\\\n" +
 	"\x0fListCheckpoints\x12\".sui.rpc.v2.ListCheckpointsRequest\x1a#.sui.rpc.v2.ListCheckpointsResponse0\x01\x12_\n" +
 	"\x10ListTransactions\x12#.sui.rpc.v2.ListTransactionsRequest\x1a$.sui.rpc.v2.ListTransactionsResponse0\x01\x12M\n" +
 	"\n" +
@@ -1809,106 +2532,127 @@ func file_sui_rpc_v2_ledger_service_proto_rawDescGZIP() []byte {
 	return file_sui_rpc_v2_ledger_service_proto_rawDescData
 }
 
-var file_sui_rpc_v2_ledger_service_proto_msgTypes = make([]protoimpl.MessageInfo, 22)
+var file_sui_rpc_v2_ledger_service_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
+var file_sui_rpc_v2_ledger_service_proto_msgTypes = make([]protoimpl.MessageInfo, 27)
 var file_sui_rpc_v2_ledger_service_proto_goTypes = []any{
-	(*GetServiceInfoRequest)(nil),        // 0: sui.rpc.v2.GetServiceInfoRequest
-	(*GetServiceInfoResponse)(nil),       // 1: sui.rpc.v2.GetServiceInfoResponse
-	(*GetObjectRequest)(nil),             // 2: sui.rpc.v2.GetObjectRequest
-	(*GetObjectResponse)(nil),            // 3: sui.rpc.v2.GetObjectResponse
-	(*BatchGetObjectsRequest)(nil),       // 4: sui.rpc.v2.BatchGetObjectsRequest
-	(*BatchGetObjectsResponse)(nil),      // 5: sui.rpc.v2.BatchGetObjectsResponse
-	(*GetObjectResult)(nil),              // 6: sui.rpc.v2.GetObjectResult
-	(*GetTransactionRequest)(nil),        // 7: sui.rpc.v2.GetTransactionRequest
-	(*GetTransactionResponse)(nil),       // 8: sui.rpc.v2.GetTransactionResponse
-	(*BatchGetTransactionsRequest)(nil),  // 9: sui.rpc.v2.BatchGetTransactionsRequest
-	(*BatchGetTransactionsResponse)(nil), // 10: sui.rpc.v2.BatchGetTransactionsResponse
-	(*GetTransactionResult)(nil),         // 11: sui.rpc.v2.GetTransactionResult
-	(*GetCheckpointRequest)(nil),         // 12: sui.rpc.v2.GetCheckpointRequest
-	(*GetCheckpointResponse)(nil),        // 13: sui.rpc.v2.GetCheckpointResponse
-	(*GetEpochRequest)(nil),              // 14: sui.rpc.v2.GetEpochRequest
-	(*GetEpochResponse)(nil),             // 15: sui.rpc.v2.GetEpochResponse
-	(*ListCheckpointsRequest)(nil),       // 16: sui.rpc.v2.ListCheckpointsRequest
-	(*ListCheckpointsResponse)(nil),      // 17: sui.rpc.v2.ListCheckpointsResponse
-	(*ListTransactionsRequest)(nil),      // 18: sui.rpc.v2.ListTransactionsRequest
-	(*ListTransactionsResponse)(nil),     // 19: sui.rpc.v2.ListTransactionsResponse
-	(*ListEventsRequest)(nil),            // 20: sui.rpc.v2.ListEventsRequest
-	(*ListEventsResponse)(nil),           // 21: sui.rpc.v2.ListEventsResponse
-	(*timestamp.Timestamp)(nil),          // 22: google.protobuf.Timestamp
-	(*fieldmaskpb.FieldMask)(nil),        // 23: google.protobuf.FieldMask
-	(*Object)(nil),                       // 24: sui.rpc.v2.Object
-	(*status.Status)(nil),                // 25: google.rpc.Status
-	(*ExecutedTransaction)(nil),          // 26: sui.rpc.v2.ExecutedTransaction
-	(*Checkpoint)(nil),                   // 27: sui.rpc.v2.Checkpoint
-	(*Epoch)(nil),                        // 28: sui.rpc.v2.Epoch
-	(*TransactionFilter)(nil),            // 29: sui.rpc.v2.TransactionFilter
-	(*QueryOptions)(nil),                 // 30: sui.rpc.v2.QueryOptions
-	(*Watermark)(nil),                    // 31: sui.rpc.v2.Watermark
-	(*QueryEnd)(nil),                     // 32: sui.rpc.v2.QueryEnd
-	(*EventFilter)(nil),                  // 33: sui.rpc.v2.EventFilter
-	(*Event)(nil),                        // 34: sui.rpc.v2.Event
+	(ObjectRemoval_Kind)(0),              // 0: sui.rpc.v2.ObjectRemoval.Kind
+	(*GetServiceInfoRequest)(nil),        // 1: sui.rpc.v2.GetServiceInfoRequest
+	(*GetServiceInfoResponse)(nil),       // 2: sui.rpc.v2.GetServiceInfoResponse
+	(*GetObjectRequest)(nil),             // 3: sui.rpc.v2.GetObjectRequest
+	(*GetObjectResponse)(nil),            // 4: sui.rpc.v2.GetObjectResponse
+	(*BatchGetObjectsRequest)(nil),       // 5: sui.rpc.v2.BatchGetObjectsRequest
+	(*BatchGetObjectsResponse)(nil),      // 6: sui.rpc.v2.BatchGetObjectsResponse
+	(*GetObjectResult)(nil),              // 7: sui.rpc.v2.GetObjectResult
+	(*ListObjectVersionsRequest)(nil),    // 8: sui.rpc.v2.ListObjectVersionsRequest
+	(*ListObjectVersionsResponse)(nil),   // 9: sui.rpc.v2.ListObjectVersionsResponse
+	(*ObjectRemoval)(nil),                // 10: sui.rpc.v2.ObjectRemoval
+	(*GetTransactionRequest)(nil),        // 11: sui.rpc.v2.GetTransactionRequest
+	(*GetTransactionResponse)(nil),       // 12: sui.rpc.v2.GetTransactionResponse
+	(*BatchGetTransactionsRequest)(nil),  // 13: sui.rpc.v2.BatchGetTransactionsRequest
+	(*BatchGetTransactionsResponse)(nil), // 14: sui.rpc.v2.BatchGetTransactionsResponse
+	(*GetTransactionResult)(nil),         // 15: sui.rpc.v2.GetTransactionResult
+	(*GetCheckpointRequest)(nil),         // 16: sui.rpc.v2.GetCheckpointRequest
+	(*GetCheckpointResponse)(nil),        // 17: sui.rpc.v2.GetCheckpointResponse
+	(*GetEpochRequest)(nil),              // 18: sui.rpc.v2.GetEpochRequest
+	(*GetEpochResponse)(nil),             // 19: sui.rpc.v2.GetEpochResponse
+	(*GetProtocolConfigRequest)(nil),     // 20: sui.rpc.v2.GetProtocolConfigRequest
+	(*GetProtocolConfigResponse)(nil),    // 21: sui.rpc.v2.GetProtocolConfigResponse
+	(*ListCheckpointsRequest)(nil),       // 22: sui.rpc.v2.ListCheckpointsRequest
+	(*ListCheckpointsResponse)(nil),      // 23: sui.rpc.v2.ListCheckpointsResponse
+	(*ListTransactionsRequest)(nil),      // 24: sui.rpc.v2.ListTransactionsRequest
+	(*ListTransactionsResponse)(nil),     // 25: sui.rpc.v2.ListTransactionsResponse
+	(*ListEventsRequest)(nil),            // 26: sui.rpc.v2.ListEventsRequest
+	(*ListEventsResponse)(nil),           // 27: sui.rpc.v2.ListEventsResponse
+	(*timestamp.Timestamp)(nil),          // 28: google.protobuf.Timestamp
+	(*fieldmaskpb.FieldMask)(nil),        // 29: google.protobuf.FieldMask
+	(*Object)(nil),                       // 30: sui.rpc.v2.Object
+	(*status.Status)(nil),                // 31: google.rpc.Status
+	(*QueryOptions)(nil),                 // 32: sui.rpc.v2.QueryOptions
+	(*QueryEnd)(nil),                     // 33: sui.rpc.v2.QueryEnd
+	(*ExecutedTransaction)(nil),          // 34: sui.rpc.v2.ExecutedTransaction
+	(*Checkpoint)(nil),                   // 35: sui.rpc.v2.Checkpoint
+	(*Epoch)(nil),                        // 36: sui.rpc.v2.Epoch
+	(*ProtocolConfig)(nil),               // 37: sui.rpc.v2.ProtocolConfig
+	(*TransactionFilter)(nil),            // 38: sui.rpc.v2.TransactionFilter
+	(*Watermark)(nil),                    // 39: sui.rpc.v2.Watermark
+	(*EventFilter)(nil),                  // 40: sui.rpc.v2.EventFilter
+	(*Event)(nil),                        // 41: sui.rpc.v2.Event
 }
 var file_sui_rpc_v2_ledger_service_proto_depIdxs = []int32{
-	22, // 0: sui.rpc.v2.GetServiceInfoResponse.timestamp:type_name -> google.protobuf.Timestamp
-	23, // 1: sui.rpc.v2.GetObjectRequest.read_mask:type_name -> google.protobuf.FieldMask
-	24, // 2: sui.rpc.v2.GetObjectResponse.object:type_name -> sui.rpc.v2.Object
-	2,  // 3: sui.rpc.v2.BatchGetObjectsRequest.requests:type_name -> sui.rpc.v2.GetObjectRequest
-	23, // 4: sui.rpc.v2.BatchGetObjectsRequest.read_mask:type_name -> google.protobuf.FieldMask
-	6,  // 5: sui.rpc.v2.BatchGetObjectsResponse.objects:type_name -> sui.rpc.v2.GetObjectResult
-	24, // 6: sui.rpc.v2.GetObjectResult.object:type_name -> sui.rpc.v2.Object
-	25, // 7: sui.rpc.v2.GetObjectResult.error:type_name -> google.rpc.Status
-	23, // 8: sui.rpc.v2.GetTransactionRequest.read_mask:type_name -> google.protobuf.FieldMask
-	26, // 9: sui.rpc.v2.GetTransactionResponse.transaction:type_name -> sui.rpc.v2.ExecutedTransaction
-	23, // 10: sui.rpc.v2.BatchGetTransactionsRequest.read_mask:type_name -> google.protobuf.FieldMask
-	11, // 11: sui.rpc.v2.BatchGetTransactionsResponse.transactions:type_name -> sui.rpc.v2.GetTransactionResult
-	26, // 12: sui.rpc.v2.GetTransactionResult.transaction:type_name -> sui.rpc.v2.ExecutedTransaction
-	25, // 13: sui.rpc.v2.GetTransactionResult.error:type_name -> google.rpc.Status
-	23, // 14: sui.rpc.v2.GetCheckpointRequest.read_mask:type_name -> google.protobuf.FieldMask
-	27, // 15: sui.rpc.v2.GetCheckpointResponse.checkpoint:type_name -> sui.rpc.v2.Checkpoint
-	23, // 16: sui.rpc.v2.GetEpochRequest.read_mask:type_name -> google.protobuf.FieldMask
-	28, // 17: sui.rpc.v2.GetEpochResponse.epoch:type_name -> sui.rpc.v2.Epoch
-	23, // 18: sui.rpc.v2.ListCheckpointsRequest.read_mask:type_name -> google.protobuf.FieldMask
-	29, // 19: sui.rpc.v2.ListCheckpointsRequest.filter:type_name -> sui.rpc.v2.TransactionFilter
-	30, // 20: sui.rpc.v2.ListCheckpointsRequest.options:type_name -> sui.rpc.v2.QueryOptions
-	27, // 21: sui.rpc.v2.ListCheckpointsResponse.checkpoint:type_name -> sui.rpc.v2.Checkpoint
-	31, // 22: sui.rpc.v2.ListCheckpointsResponse.watermark:type_name -> sui.rpc.v2.Watermark
-	32, // 23: sui.rpc.v2.ListCheckpointsResponse.end:type_name -> sui.rpc.v2.QueryEnd
-	23, // 24: sui.rpc.v2.ListTransactionsRequest.read_mask:type_name -> google.protobuf.FieldMask
-	29, // 25: sui.rpc.v2.ListTransactionsRequest.filter:type_name -> sui.rpc.v2.TransactionFilter
-	30, // 26: sui.rpc.v2.ListTransactionsRequest.options:type_name -> sui.rpc.v2.QueryOptions
-	26, // 27: sui.rpc.v2.ListTransactionsResponse.transaction:type_name -> sui.rpc.v2.ExecutedTransaction
-	31, // 28: sui.rpc.v2.ListTransactionsResponse.watermark:type_name -> sui.rpc.v2.Watermark
-	32, // 29: sui.rpc.v2.ListTransactionsResponse.end:type_name -> sui.rpc.v2.QueryEnd
-	23, // 30: sui.rpc.v2.ListEventsRequest.read_mask:type_name -> google.protobuf.FieldMask
-	33, // 31: sui.rpc.v2.ListEventsRequest.filter:type_name -> sui.rpc.v2.EventFilter
-	30, // 32: sui.rpc.v2.ListEventsRequest.options:type_name -> sui.rpc.v2.QueryOptions
-	34, // 33: sui.rpc.v2.ListEventsResponse.event:type_name -> sui.rpc.v2.Event
-	31, // 34: sui.rpc.v2.ListEventsResponse.watermark:type_name -> sui.rpc.v2.Watermark
-	32, // 35: sui.rpc.v2.ListEventsResponse.end:type_name -> sui.rpc.v2.QueryEnd
-	0,  // 36: sui.rpc.v2.LedgerService.GetServiceInfo:input_type -> sui.rpc.v2.GetServiceInfoRequest
-	2,  // 37: sui.rpc.v2.LedgerService.GetObject:input_type -> sui.rpc.v2.GetObjectRequest
-	4,  // 38: sui.rpc.v2.LedgerService.BatchGetObjects:input_type -> sui.rpc.v2.BatchGetObjectsRequest
-	7,  // 39: sui.rpc.v2.LedgerService.GetTransaction:input_type -> sui.rpc.v2.GetTransactionRequest
-	9,  // 40: sui.rpc.v2.LedgerService.BatchGetTransactions:input_type -> sui.rpc.v2.BatchGetTransactionsRequest
-	12, // 41: sui.rpc.v2.LedgerService.GetCheckpoint:input_type -> sui.rpc.v2.GetCheckpointRequest
-	14, // 42: sui.rpc.v2.LedgerService.GetEpoch:input_type -> sui.rpc.v2.GetEpochRequest
-	16, // 43: sui.rpc.v2.LedgerService.ListCheckpoints:input_type -> sui.rpc.v2.ListCheckpointsRequest
-	18, // 44: sui.rpc.v2.LedgerService.ListTransactions:input_type -> sui.rpc.v2.ListTransactionsRequest
-	20, // 45: sui.rpc.v2.LedgerService.ListEvents:input_type -> sui.rpc.v2.ListEventsRequest
-	1,  // 46: sui.rpc.v2.LedgerService.GetServiceInfo:output_type -> sui.rpc.v2.GetServiceInfoResponse
-	3,  // 47: sui.rpc.v2.LedgerService.GetObject:output_type -> sui.rpc.v2.GetObjectResponse
-	5,  // 48: sui.rpc.v2.LedgerService.BatchGetObjects:output_type -> sui.rpc.v2.BatchGetObjectsResponse
-	8,  // 49: sui.rpc.v2.LedgerService.GetTransaction:output_type -> sui.rpc.v2.GetTransactionResponse
-	10, // 50: sui.rpc.v2.LedgerService.BatchGetTransactions:output_type -> sui.rpc.v2.BatchGetTransactionsResponse
-	13, // 51: sui.rpc.v2.LedgerService.GetCheckpoint:output_type -> sui.rpc.v2.GetCheckpointResponse
-	15, // 52: sui.rpc.v2.LedgerService.GetEpoch:output_type -> sui.rpc.v2.GetEpochResponse
-	17, // 53: sui.rpc.v2.LedgerService.ListCheckpoints:output_type -> sui.rpc.v2.ListCheckpointsResponse
-	19, // 54: sui.rpc.v2.LedgerService.ListTransactions:output_type -> sui.rpc.v2.ListTransactionsResponse
-	21, // 55: sui.rpc.v2.LedgerService.ListEvents:output_type -> sui.rpc.v2.ListEventsResponse
-	46, // [46:56] is the sub-list for method output_type
-	36, // [36:46] is the sub-list for method input_type
-	36, // [36:36] is the sub-list for extension type_name
-	36, // [36:36] is the sub-list for extension extendee
-	0,  // [0:36] is the sub-list for field type_name
+	28, // 0: sui.rpc.v2.GetServiceInfoResponse.timestamp:type_name -> google.protobuf.Timestamp
+	29, // 1: sui.rpc.v2.GetObjectRequest.read_mask:type_name -> google.protobuf.FieldMask
+	30, // 2: sui.rpc.v2.GetObjectResponse.object:type_name -> sui.rpc.v2.Object
+	3,  // 3: sui.rpc.v2.BatchGetObjectsRequest.requests:type_name -> sui.rpc.v2.GetObjectRequest
+	29, // 4: sui.rpc.v2.BatchGetObjectsRequest.read_mask:type_name -> google.protobuf.FieldMask
+	7,  // 5: sui.rpc.v2.BatchGetObjectsResponse.objects:type_name -> sui.rpc.v2.GetObjectResult
+	30, // 6: sui.rpc.v2.GetObjectResult.object:type_name -> sui.rpc.v2.Object
+	31, // 7: sui.rpc.v2.GetObjectResult.error:type_name -> google.rpc.Status
+	29, // 8: sui.rpc.v2.ListObjectVersionsRequest.read_mask:type_name -> google.protobuf.FieldMask
+	32, // 9: sui.rpc.v2.ListObjectVersionsRequest.options:type_name -> sui.rpc.v2.QueryOptions
+	29, // 10: sui.rpc.v2.ListObjectVersionsRequest.removal_read_mask:type_name -> google.protobuf.FieldMask
+	30, // 11: sui.rpc.v2.ListObjectVersionsResponse.object:type_name -> sui.rpc.v2.Object
+	10, // 12: sui.rpc.v2.ListObjectVersionsResponse.removal:type_name -> sui.rpc.v2.ObjectRemoval
+	33, // 13: sui.rpc.v2.ListObjectVersionsResponse.end:type_name -> sui.rpc.v2.QueryEnd
+	0,  // 14: sui.rpc.v2.ObjectRemoval.kind:type_name -> sui.rpc.v2.ObjectRemoval.Kind
+	29, // 15: sui.rpc.v2.GetTransactionRequest.read_mask:type_name -> google.protobuf.FieldMask
+	34, // 16: sui.rpc.v2.GetTransactionResponse.transaction:type_name -> sui.rpc.v2.ExecutedTransaction
+	29, // 17: sui.rpc.v2.BatchGetTransactionsRequest.read_mask:type_name -> google.protobuf.FieldMask
+	15, // 18: sui.rpc.v2.BatchGetTransactionsResponse.transactions:type_name -> sui.rpc.v2.GetTransactionResult
+	34, // 19: sui.rpc.v2.GetTransactionResult.transaction:type_name -> sui.rpc.v2.ExecutedTransaction
+	31, // 20: sui.rpc.v2.GetTransactionResult.error:type_name -> google.rpc.Status
+	29, // 21: sui.rpc.v2.GetCheckpointRequest.read_mask:type_name -> google.protobuf.FieldMask
+	35, // 22: sui.rpc.v2.GetCheckpointResponse.checkpoint:type_name -> sui.rpc.v2.Checkpoint
+	29, // 23: sui.rpc.v2.GetEpochRequest.read_mask:type_name -> google.protobuf.FieldMask
+	36, // 24: sui.rpc.v2.GetEpochResponse.epoch:type_name -> sui.rpc.v2.Epoch
+	29, // 25: sui.rpc.v2.GetProtocolConfigRequest.read_mask:type_name -> google.protobuf.FieldMask
+	37, // 26: sui.rpc.v2.GetProtocolConfigResponse.protocol_config:type_name -> sui.rpc.v2.ProtocolConfig
+	29, // 27: sui.rpc.v2.ListCheckpointsRequest.read_mask:type_name -> google.protobuf.FieldMask
+	38, // 28: sui.rpc.v2.ListCheckpointsRequest.filter:type_name -> sui.rpc.v2.TransactionFilter
+	32, // 29: sui.rpc.v2.ListCheckpointsRequest.options:type_name -> sui.rpc.v2.QueryOptions
+	35, // 30: sui.rpc.v2.ListCheckpointsResponse.checkpoint:type_name -> sui.rpc.v2.Checkpoint
+	39, // 31: sui.rpc.v2.ListCheckpointsResponse.watermark:type_name -> sui.rpc.v2.Watermark
+	33, // 32: sui.rpc.v2.ListCheckpointsResponse.end:type_name -> sui.rpc.v2.QueryEnd
+	29, // 33: sui.rpc.v2.ListTransactionsRequest.read_mask:type_name -> google.protobuf.FieldMask
+	38, // 34: sui.rpc.v2.ListTransactionsRequest.filter:type_name -> sui.rpc.v2.TransactionFilter
+	32, // 35: sui.rpc.v2.ListTransactionsRequest.options:type_name -> sui.rpc.v2.QueryOptions
+	34, // 36: sui.rpc.v2.ListTransactionsResponse.transaction:type_name -> sui.rpc.v2.ExecutedTransaction
+	39, // 37: sui.rpc.v2.ListTransactionsResponse.watermark:type_name -> sui.rpc.v2.Watermark
+	33, // 38: sui.rpc.v2.ListTransactionsResponse.end:type_name -> sui.rpc.v2.QueryEnd
+	29, // 39: sui.rpc.v2.ListEventsRequest.read_mask:type_name -> google.protobuf.FieldMask
+	40, // 40: sui.rpc.v2.ListEventsRequest.filter:type_name -> sui.rpc.v2.EventFilter
+	32, // 41: sui.rpc.v2.ListEventsRequest.options:type_name -> sui.rpc.v2.QueryOptions
+	41, // 42: sui.rpc.v2.ListEventsResponse.event:type_name -> sui.rpc.v2.Event
+	39, // 43: sui.rpc.v2.ListEventsResponse.watermark:type_name -> sui.rpc.v2.Watermark
+	33, // 44: sui.rpc.v2.ListEventsResponse.end:type_name -> sui.rpc.v2.QueryEnd
+	1,  // 45: sui.rpc.v2.LedgerService.GetServiceInfo:input_type -> sui.rpc.v2.GetServiceInfoRequest
+	3,  // 46: sui.rpc.v2.LedgerService.GetObject:input_type -> sui.rpc.v2.GetObjectRequest
+	5,  // 47: sui.rpc.v2.LedgerService.BatchGetObjects:input_type -> sui.rpc.v2.BatchGetObjectsRequest
+	8,  // 48: sui.rpc.v2.LedgerService.ListObjectVersions:input_type -> sui.rpc.v2.ListObjectVersionsRequest
+	11, // 49: sui.rpc.v2.LedgerService.GetTransaction:input_type -> sui.rpc.v2.GetTransactionRequest
+	13, // 50: sui.rpc.v2.LedgerService.BatchGetTransactions:input_type -> sui.rpc.v2.BatchGetTransactionsRequest
+	16, // 51: sui.rpc.v2.LedgerService.GetCheckpoint:input_type -> sui.rpc.v2.GetCheckpointRequest
+	18, // 52: sui.rpc.v2.LedgerService.GetEpoch:input_type -> sui.rpc.v2.GetEpochRequest
+	20, // 53: sui.rpc.v2.LedgerService.GetProtocolConfig:input_type -> sui.rpc.v2.GetProtocolConfigRequest
+	22, // 54: sui.rpc.v2.LedgerService.ListCheckpoints:input_type -> sui.rpc.v2.ListCheckpointsRequest
+	24, // 55: sui.rpc.v2.LedgerService.ListTransactions:input_type -> sui.rpc.v2.ListTransactionsRequest
+	26, // 56: sui.rpc.v2.LedgerService.ListEvents:input_type -> sui.rpc.v2.ListEventsRequest
+	2,  // 57: sui.rpc.v2.LedgerService.GetServiceInfo:output_type -> sui.rpc.v2.GetServiceInfoResponse
+	4,  // 58: sui.rpc.v2.LedgerService.GetObject:output_type -> sui.rpc.v2.GetObjectResponse
+	6,  // 59: sui.rpc.v2.LedgerService.BatchGetObjects:output_type -> sui.rpc.v2.BatchGetObjectsResponse
+	9,  // 60: sui.rpc.v2.LedgerService.ListObjectVersions:output_type -> sui.rpc.v2.ListObjectVersionsResponse
+	12, // 61: sui.rpc.v2.LedgerService.GetTransaction:output_type -> sui.rpc.v2.GetTransactionResponse
+	14, // 62: sui.rpc.v2.LedgerService.BatchGetTransactions:output_type -> sui.rpc.v2.BatchGetTransactionsResponse
+	17, // 63: sui.rpc.v2.LedgerService.GetCheckpoint:output_type -> sui.rpc.v2.GetCheckpointResponse
+	19, // 64: sui.rpc.v2.LedgerService.GetEpoch:output_type -> sui.rpc.v2.GetEpochResponse
+	21, // 65: sui.rpc.v2.LedgerService.GetProtocolConfig:output_type -> sui.rpc.v2.GetProtocolConfigResponse
+	23, // 66: sui.rpc.v2.LedgerService.ListCheckpoints:output_type -> sui.rpc.v2.ListCheckpointsResponse
+	25, // 67: sui.rpc.v2.LedgerService.ListTransactions:output_type -> sui.rpc.v2.ListTransactionsResponse
+	27, // 68: sui.rpc.v2.LedgerService.ListEvents:output_type -> sui.rpc.v2.ListEventsResponse
+	57, // [57:69] is the sub-list for method output_type
+	45, // [45:57] is the sub-list for method input_type
+	45, // [45:45] is the sub-list for extension type_name
+	45, // [45:45] is the sub-list for extension extendee
+	0,  // [0:45] is the sub-list for field type_name
 }
 
 func init() { file_sui_rpc_v2_ledger_service_proto_init() }
@@ -1922,6 +2666,7 @@ func file_sui_rpc_v2_ledger_service_proto_init() {
 	file_sui_rpc_v2_executed_transaction_proto_init()
 	file_sui_rpc_v2_filter_proto_init()
 	file_sui_rpc_v2_object_proto_init()
+	file_sui_rpc_v2_protocol_config_proto_init()
 	file_sui_rpc_v2_query_options_proto_init()
 	file_sui_rpc_v2_ledger_service_proto_msgTypes[1].OneofWrappers = []any{}
 	file_sui_rpc_v2_ledger_service_proto_msgTypes[2].OneofWrappers = []any{}
@@ -1932,37 +2677,46 @@ func file_sui_rpc_v2_ledger_service_proto_init() {
 		(*GetObjectResult_Error)(nil),
 	}
 	file_sui_rpc_v2_ledger_service_proto_msgTypes[7].OneofWrappers = []any{}
-	file_sui_rpc_v2_ledger_service_proto_msgTypes[8].OneofWrappers = []any{}
+	file_sui_rpc_v2_ledger_service_proto_msgTypes[8].OneofWrappers = []any{
+		(*ListObjectVersionsResponse_Object)(nil),
+		(*ListObjectVersionsResponse_Removal)(nil),
+	}
 	file_sui_rpc_v2_ledger_service_proto_msgTypes[9].OneofWrappers = []any{}
-	file_sui_rpc_v2_ledger_service_proto_msgTypes[11].OneofWrappers = []any{
+	file_sui_rpc_v2_ledger_service_proto_msgTypes[10].OneofWrappers = []any{}
+	file_sui_rpc_v2_ledger_service_proto_msgTypes[11].OneofWrappers = []any{}
+	file_sui_rpc_v2_ledger_service_proto_msgTypes[12].OneofWrappers = []any{}
+	file_sui_rpc_v2_ledger_service_proto_msgTypes[14].OneofWrappers = []any{
 		(*GetTransactionResult_Transaction)(nil),
 		(*GetTransactionResult_Error)(nil),
 	}
-	file_sui_rpc_v2_ledger_service_proto_msgTypes[12].OneofWrappers = []any{
+	file_sui_rpc_v2_ledger_service_proto_msgTypes[15].OneofWrappers = []any{
 		(*GetCheckpointRequest_SequenceNumber)(nil),
 		(*GetCheckpointRequest_Digest)(nil),
 	}
-	file_sui_rpc_v2_ledger_service_proto_msgTypes[13].OneofWrappers = []any{}
-	file_sui_rpc_v2_ledger_service_proto_msgTypes[14].OneofWrappers = []any{}
-	file_sui_rpc_v2_ledger_service_proto_msgTypes[15].OneofWrappers = []any{}
 	file_sui_rpc_v2_ledger_service_proto_msgTypes[16].OneofWrappers = []any{}
 	file_sui_rpc_v2_ledger_service_proto_msgTypes[17].OneofWrappers = []any{}
 	file_sui_rpc_v2_ledger_service_proto_msgTypes[18].OneofWrappers = []any{}
 	file_sui_rpc_v2_ledger_service_proto_msgTypes[19].OneofWrappers = []any{}
 	file_sui_rpc_v2_ledger_service_proto_msgTypes[20].OneofWrappers = []any{}
 	file_sui_rpc_v2_ledger_service_proto_msgTypes[21].OneofWrappers = []any{}
+	file_sui_rpc_v2_ledger_service_proto_msgTypes[22].OneofWrappers = []any{}
+	file_sui_rpc_v2_ledger_service_proto_msgTypes[23].OneofWrappers = []any{}
+	file_sui_rpc_v2_ledger_service_proto_msgTypes[24].OneofWrappers = []any{}
+	file_sui_rpc_v2_ledger_service_proto_msgTypes[25].OneofWrappers = []any{}
+	file_sui_rpc_v2_ledger_service_proto_msgTypes[26].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_sui_rpc_v2_ledger_service_proto_rawDesc), len(file_sui_rpc_v2_ledger_service_proto_rawDesc)),
-			NumEnums:      0,
-			NumMessages:   22,
+			NumEnums:      1,
+			NumMessages:   27,
 			NumExtensions: 0,
 			NumServices:   1,
 		},
 		GoTypes:           file_sui_rpc_v2_ledger_service_proto_goTypes,
 		DependencyIndexes: file_sui_rpc_v2_ledger_service_proto_depIdxs,
+		EnumInfos:         file_sui_rpc_v2_ledger_service_proto_enumTypes,
 		MessageInfos:      file_sui_rpc_v2_ledger_service_proto_msgTypes,
 	}.Build()
 	File_sui_rpc_v2_ledger_service_proto = out.File

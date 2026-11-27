@@ -957,7 +957,15 @@ type ListDynamicFieldsRequest struct {
 	PageToken []byte `protobuf:"bytes,3,opt,name=page_token,json=pageToken,proto3,oneof" json:"page_token,omitempty"`
 	// Mask specifying which fields to read.
 	// If no mask is specified, defaults to `parent,field_id`.
-	ReadMask      *fieldmaskpb.FieldMask `protobuf:"bytes,4,opt,name=read_mask,json=readMask,proto3,oneof" json:"read_mask,omitempty"`
+	ReadMask *fieldmaskpb.FieldMask `protobuf:"bytes,4,opt,name=read_mask,json=readMask,proto3,oneof" json:"read_mask,omitempty"`
+	// Optional. DNF filter over the parent's dynamic fields, e.g. a single
+	// `name_type` literal `0x2::kiosk::Item` lists only the items in a kiosk.
+	// Matching fields are returned in the same order as without a filter. If
+	// absent, all dynamic fields of the parent are returned.
+	//
+	// The service rejects a filter with more literals in total than it allows
+	// with `INVALID_ARGUMENT`.
+	Filter        *DynamicFieldFilter `protobuf:"bytes,5,opt,name=filter,proto3,oneof" json:"filter,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1016,6 +1024,13 @@ func (x *ListDynamicFieldsRequest) GetPageToken() []byte {
 func (x *ListDynamicFieldsRequest) GetReadMask() *fieldmaskpb.FieldMask {
 	if x != nil {
 		return x.ReadMask
+	}
+	return nil
+}
+
+func (x *ListDynamicFieldsRequest) GetFilter() *DynamicFieldFilter {
+	if x != nil {
+		return x.Filter
 	}
 	return nil
 }
@@ -1225,7 +1240,20 @@ type ListOwnedObjectsRequest struct {
 	// with a type param will restrict the returned objects to only those objects
 	// that match the provided type parameters, e.g.
 	// `0x2::coin::Coin<0x2::sui::SUI>` will only return `Coin<SUI>` objects.
-	ObjectType    *string `protobuf:"bytes,5,opt,name=object_type,json=objectType,proto3,oneof" json:"object_type,omitempty"`
+	//
+	// Equivalent to a `filter` with a single `object_type` literal. Must not be
+	// set together with `filter`.
+	ObjectType *string `protobuf:"bytes,5,opt,name=object_type,json=objectType,proto3,oneof" json:"object_type,omitempty"`
+	// Optional. DNF filter over the owner's objects, e.g. a single term with
+	// the negated `object_type` literals `0x2::coin::Coin` and
+	// `0x2::kiosk::KioskOwnerCap` lists everything except coins and kiosk owner
+	// caps. Matching objects are returned in the same order as without a
+	// filter. If absent, all objects of the owner are returned. Must not be set
+	// together with `object_type`.
+	//
+	// The service rejects a filter with more literals in total than it allows
+	// with `INVALID_ARGUMENT`.
+	Filter        *ObjectFilter `protobuf:"bytes,6,opt,name=filter,proto3,oneof" json:"filter,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1295,6 +1323,13 @@ func (x *ListOwnedObjectsRequest) GetObjectType() string {
 	return ""
 }
 
+func (x *ListOwnedObjectsRequest) GetFilter() *ObjectFilter {
+	if x != nil {
+		return x.Filter
+	}
+	return nil
+}
+
 type ListOwnedObjectsResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Page of dynamic fields owned by the specified parent.
@@ -1355,7 +1390,7 @@ var File_sui_rpc_v2_state_service_proto protoreflect.FileDescriptor
 const file_sui_rpc_v2_state_service_proto_rawDesc = "" +
 	"\n" +
 	"\x1esui/rpc/v2/state_service.proto\x12\n" +
-	"sui.rpc.v2\x1a google/protobuf/field_mask.proto\x1a\x14sui/rpc/v2/bcs.proto\x1a\x17sui/rpc/v2/object.proto\"D\n" +
+	"sui.rpc.v2\x1a google/protobuf/field_mask.proto\x1a\x14sui/rpc/v2/bcs.proto\x1a\x17sui/rpc/v2/filter.proto\x1a\x17sui/rpc/v2/object.proto\"D\n" +
 	"\x12GetCoinInfoRequest\x12 \n" +
 	"\tcoin_type\x18\x01 \x01(\tH\x00R\bcoinType\x88\x01\x01B\f\n" +
 	"\n" +
@@ -1454,19 +1489,21 @@ const file_sui_rpc_v2_state_service_proto_rawDesc = "" +
 	"\n" +
 	"\b_balanceB\x12\n" +
 	"\x10_address_balanceB\x0f\n" +
-	"\r_coin_balance\"\xf1\x01\n" +
+	"\r_coin_balance\"\xb9\x02\n" +
 	"\x18ListDynamicFieldsRequest\x12\x1b\n" +
 	"\x06parent\x18\x01 \x01(\tH\x00R\x06parent\x88\x01\x01\x12 \n" +
 	"\tpage_size\x18\x02 \x01(\rH\x01R\bpageSize\x88\x01\x01\x12\"\n" +
 	"\n" +
 	"page_token\x18\x03 \x01(\fH\x02R\tpageToken\x88\x01\x01\x12<\n" +
-	"\tread_mask\x18\x04 \x01(\v2\x1a.google.protobuf.FieldMaskH\x03R\breadMask\x88\x01\x01B\t\n" +
+	"\tread_mask\x18\x04 \x01(\v2\x1a.google.protobuf.FieldMaskH\x03R\breadMask\x88\x01\x01\x12;\n" +
+	"\x06filter\x18\x05 \x01(\v2\x1e.sui.rpc.v2.DynamicFieldFilterH\x04R\x06filter\x88\x01\x01B\t\n" +
 	"\a_parentB\f\n" +
 	"\n" +
 	"_page_sizeB\r\n" +
 	"\v_page_tokenB\f\n" +
 	"\n" +
-	"_read_mask\"\x9d\x01\n" +
+	"_read_maskB\t\n" +
+	"\a_filter\"\x9d\x01\n" +
 	"\x19ListDynamicFieldsResponse\x12?\n" +
 	"\x0edynamic_fields\x18\x01 \x03(\v2\x18.sui.rpc.v2.DynamicFieldR\rdynamicFields\x12+\n" +
 	"\x0fnext_page_token\x18\x02 \x01(\fH\x00R\rnextPageToken\x88\x01\x01B\x12\n" +
@@ -1495,7 +1532,7 @@ const file_sui_rpc_v2_state_service_proto_rawDesc = "" +
 	"\x06_valueB\r\n" +
 	"\v_value_typeB\v\n" +
 	"\t_child_idB\x0f\n" +
-	"\r_child_object\"\xa3\x02\n" +
+	"\r_child_object\"\xe5\x02\n" +
 	"\x17ListOwnedObjectsRequest\x12\x19\n" +
 	"\x05owner\x18\x01 \x01(\tH\x00R\x05owner\x88\x01\x01\x12 \n" +
 	"\tpage_size\x18\x02 \x01(\rH\x01R\bpageSize\x88\x01\x01\x12\"\n" +
@@ -1503,14 +1540,16 @@ const file_sui_rpc_v2_state_service_proto_rawDesc = "" +
 	"page_token\x18\x03 \x01(\fH\x02R\tpageToken\x88\x01\x01\x12<\n" +
 	"\tread_mask\x18\x04 \x01(\v2\x1a.google.protobuf.FieldMaskH\x03R\breadMask\x88\x01\x01\x12$\n" +
 	"\vobject_type\x18\x05 \x01(\tH\x04R\n" +
-	"objectType\x88\x01\x01B\b\n" +
+	"objectType\x88\x01\x01\x125\n" +
+	"\x06filter\x18\x06 \x01(\v2\x18.sui.rpc.v2.ObjectFilterH\x05R\x06filter\x88\x01\x01B\b\n" +
 	"\x06_ownerB\f\n" +
 	"\n" +
 	"_page_sizeB\r\n" +
 	"\v_page_tokenB\f\n" +
 	"\n" +
 	"_read_maskB\x0e\n" +
-	"\f_object_type\"\x89\x01\n" +
+	"\f_object_typeB\t\n" +
+	"\a_filter\"\x89\x01\n" +
 	"\x18ListOwnedObjectsResponse\x12,\n" +
 	"\aobjects\x18\x01 \x03(\v2\x12.sui.rpc.v2.ObjectR\aobjects\x12+\n" +
 	"\x0fnext_page_token\x18\x02 \x01(\fH\x00R\rnextPageToken\x88\x01\x01B\x12\n" +
@@ -1561,8 +1600,10 @@ var file_sui_rpc_v2_state_service_proto_goTypes = []any{
 	(*ListOwnedObjectsRequest)(nil),               // 17: sui.rpc.v2.ListOwnedObjectsRequest
 	(*ListOwnedObjectsResponse)(nil),              // 18: sui.rpc.v2.ListOwnedObjectsResponse
 	(*fieldmaskpb.FieldMask)(nil),                 // 19: google.protobuf.FieldMask
-	(*Object)(nil),                                // 20: sui.rpc.v2.Object
-	(*Bcs)(nil),                                   // 21: sui.rpc.v2.Bcs
+	(*DynamicFieldFilter)(nil),                    // 20: sui.rpc.v2.DynamicFieldFilter
+	(*Object)(nil),                                // 21: sui.rpc.v2.Object
+	(*Bcs)(nil),                                   // 22: sui.rpc.v2.Bcs
+	(*ObjectFilter)(nil),                          // 23: sui.rpc.v2.ObjectFilter
 }
 var file_sui_rpc_v2_state_service_proto_depIdxs = []int32{
 	6,  // 0: sui.rpc.v2.GetCoinInfoResponse.metadata:type_name -> sui.rpc.v2.CoinMetadata
@@ -1574,29 +1615,31 @@ var file_sui_rpc_v2_state_service_proto_depIdxs = []int32{
 	13, // 6: sui.rpc.v2.GetBalanceResponse.balance:type_name -> sui.rpc.v2.Balance
 	13, // 7: sui.rpc.v2.ListBalancesResponse.balances:type_name -> sui.rpc.v2.Balance
 	19, // 8: sui.rpc.v2.ListDynamicFieldsRequest.read_mask:type_name -> google.protobuf.FieldMask
-	16, // 9: sui.rpc.v2.ListDynamicFieldsResponse.dynamic_fields:type_name -> sui.rpc.v2.DynamicField
-	3,  // 10: sui.rpc.v2.DynamicField.kind:type_name -> sui.rpc.v2.DynamicField.DynamicFieldKind
-	20, // 11: sui.rpc.v2.DynamicField.field_object:type_name -> sui.rpc.v2.Object
-	21, // 12: sui.rpc.v2.DynamicField.name:type_name -> sui.rpc.v2.Bcs
-	21, // 13: sui.rpc.v2.DynamicField.value:type_name -> sui.rpc.v2.Bcs
-	20, // 14: sui.rpc.v2.DynamicField.child_object:type_name -> sui.rpc.v2.Object
-	19, // 15: sui.rpc.v2.ListOwnedObjectsRequest.read_mask:type_name -> google.protobuf.FieldMask
-	20, // 16: sui.rpc.v2.ListOwnedObjectsResponse.objects:type_name -> sui.rpc.v2.Object
-	14, // 17: sui.rpc.v2.StateService.ListDynamicFields:input_type -> sui.rpc.v2.ListDynamicFieldsRequest
-	17, // 18: sui.rpc.v2.StateService.ListOwnedObjects:input_type -> sui.rpc.v2.ListOwnedObjectsRequest
-	4,  // 19: sui.rpc.v2.StateService.GetCoinInfo:input_type -> sui.rpc.v2.GetCoinInfoRequest
-	9,  // 20: sui.rpc.v2.StateService.GetBalance:input_type -> sui.rpc.v2.GetBalanceRequest
-	11, // 21: sui.rpc.v2.StateService.ListBalances:input_type -> sui.rpc.v2.ListBalancesRequest
-	15, // 22: sui.rpc.v2.StateService.ListDynamicFields:output_type -> sui.rpc.v2.ListDynamicFieldsResponse
-	18, // 23: sui.rpc.v2.StateService.ListOwnedObjects:output_type -> sui.rpc.v2.ListOwnedObjectsResponse
-	5,  // 24: sui.rpc.v2.StateService.GetCoinInfo:output_type -> sui.rpc.v2.GetCoinInfoResponse
-	10, // 25: sui.rpc.v2.StateService.GetBalance:output_type -> sui.rpc.v2.GetBalanceResponse
-	12, // 26: sui.rpc.v2.StateService.ListBalances:output_type -> sui.rpc.v2.ListBalancesResponse
-	22, // [22:27] is the sub-list for method output_type
-	17, // [17:22] is the sub-list for method input_type
-	17, // [17:17] is the sub-list for extension type_name
-	17, // [17:17] is the sub-list for extension extendee
-	0,  // [0:17] is the sub-list for field type_name
+	20, // 9: sui.rpc.v2.ListDynamicFieldsRequest.filter:type_name -> sui.rpc.v2.DynamicFieldFilter
+	16, // 10: sui.rpc.v2.ListDynamicFieldsResponse.dynamic_fields:type_name -> sui.rpc.v2.DynamicField
+	3,  // 11: sui.rpc.v2.DynamicField.kind:type_name -> sui.rpc.v2.DynamicField.DynamicFieldKind
+	21, // 12: sui.rpc.v2.DynamicField.field_object:type_name -> sui.rpc.v2.Object
+	22, // 13: sui.rpc.v2.DynamicField.name:type_name -> sui.rpc.v2.Bcs
+	22, // 14: sui.rpc.v2.DynamicField.value:type_name -> sui.rpc.v2.Bcs
+	21, // 15: sui.rpc.v2.DynamicField.child_object:type_name -> sui.rpc.v2.Object
+	19, // 16: sui.rpc.v2.ListOwnedObjectsRequest.read_mask:type_name -> google.protobuf.FieldMask
+	23, // 17: sui.rpc.v2.ListOwnedObjectsRequest.filter:type_name -> sui.rpc.v2.ObjectFilter
+	21, // 18: sui.rpc.v2.ListOwnedObjectsResponse.objects:type_name -> sui.rpc.v2.Object
+	14, // 19: sui.rpc.v2.StateService.ListDynamicFields:input_type -> sui.rpc.v2.ListDynamicFieldsRequest
+	17, // 20: sui.rpc.v2.StateService.ListOwnedObjects:input_type -> sui.rpc.v2.ListOwnedObjectsRequest
+	4,  // 21: sui.rpc.v2.StateService.GetCoinInfo:input_type -> sui.rpc.v2.GetCoinInfoRequest
+	9,  // 22: sui.rpc.v2.StateService.GetBalance:input_type -> sui.rpc.v2.GetBalanceRequest
+	11, // 23: sui.rpc.v2.StateService.ListBalances:input_type -> sui.rpc.v2.ListBalancesRequest
+	15, // 24: sui.rpc.v2.StateService.ListDynamicFields:output_type -> sui.rpc.v2.ListDynamicFieldsResponse
+	18, // 25: sui.rpc.v2.StateService.ListOwnedObjects:output_type -> sui.rpc.v2.ListOwnedObjectsResponse
+	5,  // 26: sui.rpc.v2.StateService.GetCoinInfo:output_type -> sui.rpc.v2.GetCoinInfoResponse
+	10, // 27: sui.rpc.v2.StateService.GetBalance:output_type -> sui.rpc.v2.GetBalanceResponse
+	12, // 28: sui.rpc.v2.StateService.ListBalances:output_type -> sui.rpc.v2.ListBalancesResponse
+	24, // [24:29] is the sub-list for method output_type
+	19, // [19:24] is the sub-list for method input_type
+	19, // [19:19] is the sub-list for extension type_name
+	19, // [19:19] is the sub-list for extension extendee
+	0,  // [0:19] is the sub-list for field type_name
 }
 
 func init() { file_sui_rpc_v2_state_service_proto_init() }
@@ -1605,6 +1648,7 @@ func file_sui_rpc_v2_state_service_proto_init() {
 		return
 	}
 	file_sui_rpc_v2_bcs_proto_init()
+	file_sui_rpc_v2_filter_proto_init()
 	file_sui_rpc_v2_object_proto_init()
 	file_sui_rpc_v2_state_service_proto_msgTypes[0].OneofWrappers = []any{}
 	file_sui_rpc_v2_state_service_proto_msgTypes[1].OneofWrappers = []any{}

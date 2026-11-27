@@ -934,6 +934,542 @@ func (*PackageWriteFilter) Descriptor() ([]byte, []int) {
 	return file_sui_rpc_v2_filter_proto_rawDescGZIP(), []int{13}
 }
 
+// DNF filter for objects: any term may match, and each term is an AND of
+// signed literals. Every predicate constrains the object's Move type, which
+// is the leading sort key of the index the service lists from, so the
+// service seeks past runs of non-matching objects instead of reading them.
+// A term may contain only negated literals, e.g. "every type except
+// `0x2::coin::Coin`".
+// An absent filter matches everything. A present filter must have at least one
+// term, and every term at least one literal.
+type ObjectFilter struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Terms are ORed together.
+	Terms         []*ObjectTerm `protobuf:"bytes,1,rep,name=terms,proto3" json:"terms,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ObjectFilter) Reset() {
+	*x = ObjectFilter{}
+	mi := &file_sui_rpc_v2_filter_proto_msgTypes[14]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ObjectFilter) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ObjectFilter) ProtoMessage() {}
+
+func (x *ObjectFilter) ProtoReflect() protoreflect.Message {
+	mi := &file_sui_rpc_v2_filter_proto_msgTypes[14]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ObjectFilter.ProtoReflect.Descriptor instead.
+func (*ObjectFilter) Descriptor() ([]byte, []int) {
+	return file_sui_rpc_v2_filter_proto_rawDescGZIP(), []int{14}
+}
+
+func (x *ObjectFilter) GetTerms() []*ObjectTerm {
+	if x != nil {
+		return x.Terms
+	}
+	return nil
+}
+
+// One conjunction in an object DNF filter.
+type ObjectTerm struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Literals are ANDed together.
+	Literals      []*ObjectLiteral `protobuf:"bytes,1,rep,name=literals,proto3" json:"literals,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ObjectTerm) Reset() {
+	*x = ObjectTerm{}
+	mi := &file_sui_rpc_v2_filter_proto_msgTypes[15]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ObjectTerm) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ObjectTerm) ProtoMessage() {}
+
+func (x *ObjectTerm) ProtoReflect() protoreflect.Message {
+	mi := &file_sui_rpc_v2_filter_proto_msgTypes[15]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ObjectTerm.ProtoReflect.Descriptor instead.
+func (*ObjectTerm) Descriptor() ([]byte, []int) {
+	return file_sui_rpc_v2_filter_proto_rawDescGZIP(), []int{15}
+}
+
+func (x *ObjectTerm) GetLiterals() []*ObjectLiteral {
+	if x != nil {
+		return x.Literals
+	}
+	return nil
+}
+
+// One signed object predicate literal: a predicate, optionally negated.
+type ObjectLiteral struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// When true, the literal matches objects that the predicate does *not*
+	// match.
+	Negated bool `protobuf:"varint,1,opt,name=negated,proto3" json:"negated,omitempty"`
+	// The object predicate to match.
+	//
+	// Types that are valid to be assigned to Predicate:
+	//
+	//	*ObjectLiteral_ObjectType
+	Predicate     isObjectLiteral_Predicate `protobuf_oneof:"predicate"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ObjectLiteral) Reset() {
+	*x = ObjectLiteral{}
+	mi := &file_sui_rpc_v2_filter_proto_msgTypes[16]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ObjectLiteral) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ObjectLiteral) ProtoMessage() {}
+
+func (x *ObjectLiteral) ProtoReflect() protoreflect.Message {
+	mi := &file_sui_rpc_v2_filter_proto_msgTypes[16]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ObjectLiteral.ProtoReflect.Descriptor instead.
+func (*ObjectLiteral) Descriptor() ([]byte, []int) {
+	return file_sui_rpc_v2_filter_proto_rawDescGZIP(), []int{16}
+}
+
+func (x *ObjectLiteral) GetNegated() bool {
+	if x != nil {
+		return x.Negated
+	}
+	return false
+}
+
+func (x *ObjectLiteral) GetPredicate() isObjectLiteral_Predicate {
+	if x != nil {
+		return x.Predicate
+	}
+	return nil
+}
+
+func (x *ObjectLiteral) GetObjectType() *ObjectTypeFilter {
+	if x != nil {
+		if x, ok := x.Predicate.(*ObjectLiteral_ObjectType); ok {
+			return x.ObjectType
+		}
+	}
+	return nil
+}
+
+type isObjectLiteral_Predicate interface {
+	isObjectLiteral_Predicate()
+}
+
+type ObjectLiteral_ObjectType struct {
+	// Match objects whose Move type matches the specified filter.
+	ObjectType *ObjectTypeFilter `protobuf:"bytes,2,opt,name=object_type,json=objectType,proto3,oneof"`
+}
+
+func (*ObjectLiteral_ObjectType) isObjectLiteral_Predicate() {}
+
+// Match by an object's Move struct type, specified as a Move type string.
+//
+// Specificity levels:
+//
+//	"0xaddr"                              -> matches objects whose type is defined at this address
+//	"0xaddr::module"                      -> matches objects whose type is in this module
+//	"0xaddr::module::Name"                -> matches objects with this type name (any instantiation)
+//	"0xaddr::module::Name<T1, T2>"        -> matches objects with this exact generic instantiation
+//
+// The address is the one in the type's canonical form: the package that first
+// defined the type, not the package version that created the object.
+type ObjectTypeFilter struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Required. Move type string of the form
+	// `address[::module[::Name[<type_params>]]]`.
+	ObjectType    *string `protobuf:"bytes,1,opt,name=object_type,json=objectType,proto3,oneof" json:"object_type,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ObjectTypeFilter) Reset() {
+	*x = ObjectTypeFilter{}
+	mi := &file_sui_rpc_v2_filter_proto_msgTypes[17]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ObjectTypeFilter) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ObjectTypeFilter) ProtoMessage() {}
+
+func (x *ObjectTypeFilter) ProtoReflect() protoreflect.Message {
+	mi := &file_sui_rpc_v2_filter_proto_msgTypes[17]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ObjectTypeFilter.ProtoReflect.Descriptor instead.
+func (*ObjectTypeFilter) Descriptor() ([]byte, []int) {
+	return file_sui_rpc_v2_filter_proto_rawDescGZIP(), []int{17}
+}
+
+func (x *ObjectTypeFilter) GetObjectType() string {
+	if x != nil && x.ObjectType != nil {
+		return *x.ObjectType
+	}
+	return ""
+}
+
+// DNF filter for the dynamic fields of a parent: any term may match, and each
+// term is an AND of signed literals. Every predicate constrains the type of
+// the field object (`0x2::dynamic_field::Field<Name, Value>`), which is the
+// leading sort key of the index the service lists from, so the service seeks
+// past runs of non-matching fields instead of reading them. A term may
+// contain only negated literals.
+// An absent filter matches every object the parent owns; when the parent is
+// the `Field` object of a dynamic object field, that includes the field's
+// value object. A present filter matches only `Field` objects, and must have
+// at least one term, and every term at least one literal.
+type DynamicFieldFilter struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Terms are ORed together.
+	Terms         []*DynamicFieldTerm `protobuf:"bytes,1,rep,name=terms,proto3" json:"terms,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DynamicFieldFilter) Reset() {
+	*x = DynamicFieldFilter{}
+	mi := &file_sui_rpc_v2_filter_proto_msgTypes[18]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DynamicFieldFilter) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DynamicFieldFilter) ProtoMessage() {}
+
+func (x *DynamicFieldFilter) ProtoReflect() protoreflect.Message {
+	mi := &file_sui_rpc_v2_filter_proto_msgTypes[18]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DynamicFieldFilter.ProtoReflect.Descriptor instead.
+func (*DynamicFieldFilter) Descriptor() ([]byte, []int) {
+	return file_sui_rpc_v2_filter_proto_rawDescGZIP(), []int{18}
+}
+
+func (x *DynamicFieldFilter) GetTerms() []*DynamicFieldTerm {
+	if x != nil {
+		return x.Terms
+	}
+	return nil
+}
+
+// One conjunction in a dynamic field DNF filter.
+type DynamicFieldTerm struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Literals are ANDed together.
+	Literals      []*DynamicFieldLiteral `protobuf:"bytes,1,rep,name=literals,proto3" json:"literals,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DynamicFieldTerm) Reset() {
+	*x = DynamicFieldTerm{}
+	mi := &file_sui_rpc_v2_filter_proto_msgTypes[19]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DynamicFieldTerm) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DynamicFieldTerm) ProtoMessage() {}
+
+func (x *DynamicFieldTerm) ProtoReflect() protoreflect.Message {
+	mi := &file_sui_rpc_v2_filter_proto_msgTypes[19]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DynamicFieldTerm.ProtoReflect.Descriptor instead.
+func (*DynamicFieldTerm) Descriptor() ([]byte, []int) {
+	return file_sui_rpc_v2_filter_proto_rawDescGZIP(), []int{19}
+}
+
+func (x *DynamicFieldTerm) GetLiterals() []*DynamicFieldLiteral {
+	if x != nil {
+		return x.Literals
+	}
+	return nil
+}
+
+// One signed dynamic field predicate literal: a predicate, optionally negated.
+type DynamicFieldLiteral struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// When true, the literal matches dynamic fields that the predicate does
+	// *not* match.
+	Negated bool `protobuf:"varint,1,opt,name=negated,proto3" json:"negated,omitempty"`
+	// The dynamic field predicate to match.
+	//
+	// Types that are valid to be assigned to Predicate:
+	//
+	//	*DynamicFieldLiteral_NameType
+	//	*DynamicFieldLiteral_DynamicObjectField
+	Predicate     isDynamicFieldLiteral_Predicate `protobuf_oneof:"predicate"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DynamicFieldLiteral) Reset() {
+	*x = DynamicFieldLiteral{}
+	mi := &file_sui_rpc_v2_filter_proto_msgTypes[20]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DynamicFieldLiteral) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DynamicFieldLiteral) ProtoMessage() {}
+
+func (x *DynamicFieldLiteral) ProtoReflect() protoreflect.Message {
+	mi := &file_sui_rpc_v2_filter_proto_msgTypes[20]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DynamicFieldLiteral.ProtoReflect.Descriptor instead.
+func (*DynamicFieldLiteral) Descriptor() ([]byte, []int) {
+	return file_sui_rpc_v2_filter_proto_rawDescGZIP(), []int{20}
+}
+
+func (x *DynamicFieldLiteral) GetNegated() bool {
+	if x != nil {
+		return x.Negated
+	}
+	return false
+}
+
+func (x *DynamicFieldLiteral) GetPredicate() isDynamicFieldLiteral_Predicate {
+	if x != nil {
+		return x.Predicate
+	}
+	return nil
+}
+
+func (x *DynamicFieldLiteral) GetNameType() *DynamicFieldNameTypeFilter {
+	if x != nil {
+		if x, ok := x.Predicate.(*DynamicFieldLiteral_NameType); ok {
+			return x.NameType
+		}
+	}
+	return nil
+}
+
+func (x *DynamicFieldLiteral) GetDynamicObjectField() *DynamicObjectFieldFilter {
+	if x != nil {
+		if x, ok := x.Predicate.(*DynamicFieldLiteral_DynamicObjectField); ok {
+			return x.DynamicObjectField
+		}
+	}
+	return nil
+}
+
+type isDynamicFieldLiteral_Predicate interface {
+	isDynamicFieldLiteral_Predicate()
+}
+
+type DynamicFieldLiteral_NameType struct {
+	// Match dynamic fields whose name type matches the specified filter.
+	NameType *DynamicFieldNameTypeFilter `protobuf:"bytes,2,opt,name=name_type,json=nameType,proto3,oneof"`
+}
+
+type DynamicFieldLiteral_DynamicObjectField struct {
+	// Match dynamic object fields (added with `0x2::dynamic_object_field`).
+	// Negate it to match only dynamic fields whose value is stored inline
+	// (added with `0x2::dynamic_field`).
+	DynamicObjectField *DynamicObjectFieldFilter `protobuf:"bytes,3,opt,name=dynamic_object_field,json=dynamicObjectField,proto3,oneof"`
+}
+
+func (*DynamicFieldLiteral_NameType) isDynamicFieldLiteral_Predicate() {}
+
+func (*DynamicFieldLiteral_DynamicObjectField) isDynamicFieldLiteral_Predicate() {}
+
+// Match by the type of a dynamic field's name: the type reported in
+// `DynamicField.name.name`. For a dynamic object field this is the name type
+// passed to `0x2::dynamic_object_field::add`, not the
+// `0x2::dynamic_object_field::Wrapper` it is stored in, so one filter matches
+// both kinds of field.
+//
+// A struct type accepts the specificity levels of `ObjectTypeFilter`:
+//
+//	"0xaddr"                              -> matches names whose type is defined at this address
+//	"0xaddr::module"                      -> matches names whose type is in this module
+//	"0xaddr::module::Name"                -> matches names with this type name (any instantiation)
+//	"0xaddr::module::Name<T1, T2>"        -> matches names with this exact generic instantiation
+//
+// Any other type, e.g. `u64`, `address` or `vector<u8>`, matches exactly.
+//
+// There is no filter on the value type: a dynamic object field's value type
+// is the type of its child object, which the index does not record.
+type DynamicFieldNameTypeFilter struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Required. Move type string: a struct type at one of the levels above, or
+	// a complete non-struct type.
+	NameType      *string `protobuf:"bytes,1,opt,name=name_type,json=nameType,proto3,oneof" json:"name_type,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DynamicFieldNameTypeFilter) Reset() {
+	*x = DynamicFieldNameTypeFilter{}
+	mi := &file_sui_rpc_v2_filter_proto_msgTypes[21]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DynamicFieldNameTypeFilter) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DynamicFieldNameTypeFilter) ProtoMessage() {}
+
+func (x *DynamicFieldNameTypeFilter) ProtoReflect() protoreflect.Message {
+	mi := &file_sui_rpc_v2_filter_proto_msgTypes[21]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DynamicFieldNameTypeFilter.ProtoReflect.Descriptor instead.
+func (*DynamicFieldNameTypeFilter) Descriptor() ([]byte, []int) {
+	return file_sui_rpc_v2_filter_proto_rawDescGZIP(), []int{21}
+}
+
+func (x *DynamicFieldNameTypeFilter) GetNameType() string {
+	if x != nil && x.NameType != nil {
+		return *x.NameType
+	}
+	return ""
+}
+
+// Match dynamic object fields.
+type DynamicObjectFieldFilter struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DynamicObjectFieldFilter) Reset() {
+	*x = DynamicObjectFieldFilter{}
+	mi := &file_sui_rpc_v2_filter_proto_msgTypes[22]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DynamicObjectFieldFilter) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DynamicObjectFieldFilter) ProtoMessage() {}
+
+func (x *DynamicObjectFieldFilter) ProtoReflect() protoreflect.Message {
+	mi := &file_sui_rpc_v2_filter_proto_msgTypes[22]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DynamicObjectFieldFilter.ProtoReflect.Descriptor instead.
+func (*DynamicObjectFieldFilter) Descriptor() ([]byte, []int) {
+	return file_sui_rpc_v2_filter_proto_rawDescGZIP(), []int{22}
+}
+
 var File_sui_rpc_v2_filter_proto protoreflect.FileDescriptor
 
 const file_sui_rpc_v2_filter_proto_rawDesc = "" +
@@ -996,7 +1532,35 @@ const file_sui_rpc_v2_filter_proto_rawDesc = "" +
 	"\tstream_id\x18\x01 \x01(\tH\x00R\bstreamId\x88\x01\x01B\f\n" +
 	"\n" +
 	"_stream_id\"\x14\n" +
-	"\x12PackageWriteFilterB\x97\x01\n" +
+	"\x12PackageWriteFilter\"<\n" +
+	"\fObjectFilter\x12,\n" +
+	"\x05terms\x18\x01 \x03(\v2\x16.sui.rpc.v2.ObjectTermR\x05terms\"C\n" +
+	"\n" +
+	"ObjectTerm\x125\n" +
+	"\bliterals\x18\x01 \x03(\v2\x19.sui.rpc.v2.ObjectLiteralR\bliterals\"w\n" +
+	"\rObjectLiteral\x12\x18\n" +
+	"\anegated\x18\x01 \x01(\bR\anegated\x12?\n" +
+	"\vobject_type\x18\x02 \x01(\v2\x1c.sui.rpc.v2.ObjectTypeFilterH\x00R\n" +
+	"objectTypeB\v\n" +
+	"\tpredicate\"H\n" +
+	"\x10ObjectTypeFilter\x12$\n" +
+	"\vobject_type\x18\x01 \x01(\tH\x00R\n" +
+	"objectType\x88\x01\x01B\x0e\n" +
+	"\f_object_type\"H\n" +
+	"\x12DynamicFieldFilter\x122\n" +
+	"\x05terms\x18\x01 \x03(\v2\x1c.sui.rpc.v2.DynamicFieldTermR\x05terms\"O\n" +
+	"\x10DynamicFieldTerm\x12;\n" +
+	"\bliterals\x18\x01 \x03(\v2\x1f.sui.rpc.v2.DynamicFieldLiteralR\bliterals\"\xdd\x01\n" +
+	"\x13DynamicFieldLiteral\x12\x18\n" +
+	"\anegated\x18\x01 \x01(\bR\anegated\x12E\n" +
+	"\tname_type\x18\x02 \x01(\v2&.sui.rpc.v2.DynamicFieldNameTypeFilterH\x00R\bnameType\x12X\n" +
+	"\x14dynamic_object_field\x18\x03 \x01(\v2$.sui.rpc.v2.DynamicObjectFieldFilterH\x00R\x12dynamicObjectFieldB\v\n" +
+	"\tpredicate\"L\n" +
+	"\x1aDynamicFieldNameTypeFilter\x12 \n" +
+	"\tname_type\x18\x01 \x01(\tH\x00R\bnameType\x88\x01\x01B\f\n" +
+	"\n" +
+	"_name_type\"\x1a\n" +
+	"\x18DynamicObjectFieldFilterB\x97\x01\n" +
 	"\x0ecom.sui.rpc.v2B\vFilterProtoP\x01Z.github.com/sentioxyz/sui-apis/sui/rpc/v2;rpcv2\xa2\x02\x03SRX\xaa\x02\n" +
 	"Sui.Rpc.V2\xca\x02\n" +
 	"Sui\\Rpc\\V2\xe2\x02\x16Sui\\Rpc\\V2\\GPBMetadata\xea\x02\fSui::Rpc::V2b\x06proto3"
@@ -1013,22 +1577,31 @@ func file_sui_rpc_v2_filter_proto_rawDescGZIP() []byte {
 	return file_sui_rpc_v2_filter_proto_rawDescData
 }
 
-var file_sui_rpc_v2_filter_proto_msgTypes = make([]protoimpl.MessageInfo, 14)
+var file_sui_rpc_v2_filter_proto_msgTypes = make([]protoimpl.MessageInfo, 23)
 var file_sui_rpc_v2_filter_proto_goTypes = []any{
-	(*TransactionFilter)(nil),     // 0: sui.rpc.v2.TransactionFilter
-	(*TransactionTerm)(nil),       // 1: sui.rpc.v2.TransactionTerm
-	(*TransactionLiteral)(nil),    // 2: sui.rpc.v2.TransactionLiteral
-	(*EventFilter)(nil),           // 3: sui.rpc.v2.EventFilter
-	(*EventTerm)(nil),             // 4: sui.rpc.v2.EventTerm
-	(*EventLiteral)(nil),          // 5: sui.rpc.v2.EventLiteral
-	(*SenderFilter)(nil),          // 6: sui.rpc.v2.SenderFilter
-	(*AffectedAddressFilter)(nil), // 7: sui.rpc.v2.AffectedAddressFilter
-	(*AffectedObjectFilter)(nil),  // 8: sui.rpc.v2.AffectedObjectFilter
-	(*MoveCallFilter)(nil),        // 9: sui.rpc.v2.MoveCallFilter
-	(*EmitModuleFilter)(nil),      // 10: sui.rpc.v2.EmitModuleFilter
-	(*EventTypeFilter)(nil),       // 11: sui.rpc.v2.EventTypeFilter
-	(*EventStreamHeadFilter)(nil), // 12: sui.rpc.v2.EventStreamHeadFilter
-	(*PackageWriteFilter)(nil),    // 13: sui.rpc.v2.PackageWriteFilter
+	(*TransactionFilter)(nil),          // 0: sui.rpc.v2.TransactionFilter
+	(*TransactionTerm)(nil),            // 1: sui.rpc.v2.TransactionTerm
+	(*TransactionLiteral)(nil),         // 2: sui.rpc.v2.TransactionLiteral
+	(*EventFilter)(nil),                // 3: sui.rpc.v2.EventFilter
+	(*EventTerm)(nil),                  // 4: sui.rpc.v2.EventTerm
+	(*EventLiteral)(nil),               // 5: sui.rpc.v2.EventLiteral
+	(*SenderFilter)(nil),               // 6: sui.rpc.v2.SenderFilter
+	(*AffectedAddressFilter)(nil),      // 7: sui.rpc.v2.AffectedAddressFilter
+	(*AffectedObjectFilter)(nil),       // 8: sui.rpc.v2.AffectedObjectFilter
+	(*MoveCallFilter)(nil),             // 9: sui.rpc.v2.MoveCallFilter
+	(*EmitModuleFilter)(nil),           // 10: sui.rpc.v2.EmitModuleFilter
+	(*EventTypeFilter)(nil),            // 11: sui.rpc.v2.EventTypeFilter
+	(*EventStreamHeadFilter)(nil),      // 12: sui.rpc.v2.EventStreamHeadFilter
+	(*PackageWriteFilter)(nil),         // 13: sui.rpc.v2.PackageWriteFilter
+	(*ObjectFilter)(nil),               // 14: sui.rpc.v2.ObjectFilter
+	(*ObjectTerm)(nil),                 // 15: sui.rpc.v2.ObjectTerm
+	(*ObjectLiteral)(nil),              // 16: sui.rpc.v2.ObjectLiteral
+	(*ObjectTypeFilter)(nil),           // 17: sui.rpc.v2.ObjectTypeFilter
+	(*DynamicFieldFilter)(nil),         // 18: sui.rpc.v2.DynamicFieldFilter
+	(*DynamicFieldTerm)(nil),           // 19: sui.rpc.v2.DynamicFieldTerm
+	(*DynamicFieldLiteral)(nil),        // 20: sui.rpc.v2.DynamicFieldLiteral
+	(*DynamicFieldNameTypeFilter)(nil), // 21: sui.rpc.v2.DynamicFieldNameTypeFilter
+	(*DynamicObjectFieldFilter)(nil),   // 22: sui.rpc.v2.DynamicObjectFieldFilter
 }
 var file_sui_rpc_v2_filter_proto_depIdxs = []int32{
 	1,  // 0: sui.rpc.v2.TransactionFilter.terms:type_name -> sui.rpc.v2.TransactionTerm
@@ -1047,11 +1620,18 @@ var file_sui_rpc_v2_filter_proto_depIdxs = []int32{
 	10, // 13: sui.rpc.v2.EventLiteral.emit_module:type_name -> sui.rpc.v2.EmitModuleFilter
 	11, // 14: sui.rpc.v2.EventLiteral.event_type:type_name -> sui.rpc.v2.EventTypeFilter
 	12, // 15: sui.rpc.v2.EventLiteral.event_stream_head:type_name -> sui.rpc.v2.EventStreamHeadFilter
-	16, // [16:16] is the sub-list for method output_type
-	16, // [16:16] is the sub-list for method input_type
-	16, // [16:16] is the sub-list for extension type_name
-	16, // [16:16] is the sub-list for extension extendee
-	0,  // [0:16] is the sub-list for field type_name
+	15, // 16: sui.rpc.v2.ObjectFilter.terms:type_name -> sui.rpc.v2.ObjectTerm
+	16, // 17: sui.rpc.v2.ObjectTerm.literals:type_name -> sui.rpc.v2.ObjectLiteral
+	17, // 18: sui.rpc.v2.ObjectLiteral.object_type:type_name -> sui.rpc.v2.ObjectTypeFilter
+	19, // 19: sui.rpc.v2.DynamicFieldFilter.terms:type_name -> sui.rpc.v2.DynamicFieldTerm
+	20, // 20: sui.rpc.v2.DynamicFieldTerm.literals:type_name -> sui.rpc.v2.DynamicFieldLiteral
+	21, // 21: sui.rpc.v2.DynamicFieldLiteral.name_type:type_name -> sui.rpc.v2.DynamicFieldNameTypeFilter
+	22, // 22: sui.rpc.v2.DynamicFieldLiteral.dynamic_object_field:type_name -> sui.rpc.v2.DynamicObjectFieldFilter
+	23, // [23:23] is the sub-list for method output_type
+	23, // [23:23] is the sub-list for method input_type
+	23, // [23:23] is the sub-list for extension type_name
+	23, // [23:23] is the sub-list for extension extendee
+	0,  // [0:23] is the sub-list for field type_name
 }
 
 func init() { file_sui_rpc_v2_filter_proto_init() }
@@ -1082,13 +1662,22 @@ func file_sui_rpc_v2_filter_proto_init() {
 	file_sui_rpc_v2_filter_proto_msgTypes[10].OneofWrappers = []any{}
 	file_sui_rpc_v2_filter_proto_msgTypes[11].OneofWrappers = []any{}
 	file_sui_rpc_v2_filter_proto_msgTypes[12].OneofWrappers = []any{}
+	file_sui_rpc_v2_filter_proto_msgTypes[16].OneofWrappers = []any{
+		(*ObjectLiteral_ObjectType)(nil),
+	}
+	file_sui_rpc_v2_filter_proto_msgTypes[17].OneofWrappers = []any{}
+	file_sui_rpc_v2_filter_proto_msgTypes[20].OneofWrappers = []any{
+		(*DynamicFieldLiteral_NameType)(nil),
+		(*DynamicFieldLiteral_DynamicObjectField)(nil),
+	}
+	file_sui_rpc_v2_filter_proto_msgTypes[21].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_sui_rpc_v2_filter_proto_rawDesc), len(file_sui_rpc_v2_filter_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   14,
+			NumMessages:   23,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

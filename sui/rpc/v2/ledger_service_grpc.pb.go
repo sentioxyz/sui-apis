@@ -25,10 +25,12 @@ const (
 	LedgerService_GetServiceInfo_FullMethodName       = "/sui.rpc.v2.LedgerService/GetServiceInfo"
 	LedgerService_GetObject_FullMethodName            = "/sui.rpc.v2.LedgerService/GetObject"
 	LedgerService_BatchGetObjects_FullMethodName      = "/sui.rpc.v2.LedgerService/BatchGetObjects"
+	LedgerService_ListObjectVersions_FullMethodName   = "/sui.rpc.v2.LedgerService/ListObjectVersions"
 	LedgerService_GetTransaction_FullMethodName       = "/sui.rpc.v2.LedgerService/GetTransaction"
 	LedgerService_BatchGetTransactions_FullMethodName = "/sui.rpc.v2.LedgerService/BatchGetTransactions"
 	LedgerService_GetCheckpoint_FullMethodName        = "/sui.rpc.v2.LedgerService/GetCheckpoint"
 	LedgerService_GetEpoch_FullMethodName             = "/sui.rpc.v2.LedgerService/GetEpoch"
+	LedgerService_GetProtocolConfig_FullMethodName    = "/sui.rpc.v2.LedgerService/GetProtocolConfig"
 	LedgerService_ListCheckpoints_FullMethodName      = "/sui.rpc.v2.LedgerService/ListCheckpoints"
 	LedgerService_ListTransactions_FullMethodName     = "/sui.rpc.v2.LedgerService/ListTransactions"
 	LedgerService_ListEvents_FullMethodName           = "/sui.rpc.v2.LedgerService/ListEvents"
@@ -42,10 +44,31 @@ type LedgerServiceClient interface {
 	GetServiceInfo(ctx context.Context, in *GetServiceInfoRequest, opts ...grpc.CallOption) (*GetServiceInfoResponse, error)
 	GetObject(ctx context.Context, in *GetObjectRequest, opts ...grpc.CallOption) (*GetObjectResponse, error)
 	BatchGetObjects(ctx context.Context, in *BatchGetObjectsRequest, opts ...grpc.CallOption) (*BatchGetObjectsResponse, error)
+	// List one object's history: its live versions and the versions at which it
+	// was deleted or wrapped, in ascending or descending version order, one per
+	// response frame, paged by cursor.
+	//
+	// Servers that prune history, such as fullnodes, list the versions they
+	// retain; see `ListObjectVersionsRequest`.
+	ListObjectVersions(ctx context.Context, in *ListObjectVersionsRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[ListObjectVersionsResponse], error)
 	GetTransaction(ctx context.Context, in *GetTransactionRequest, opts ...grpc.CallOption) (*GetTransactionResponse, error)
 	BatchGetTransactions(ctx context.Context, in *BatchGetTransactionsRequest, opts ...grpc.CallOption) (*BatchGetTransactionsResponse, error)
 	GetCheckpoint(ctx context.Context, in *GetCheckpointRequest, opts ...grpc.CallOption) (*GetCheckpointResponse, error)
 	GetEpoch(ctx context.Context, in *GetEpochRequest, opts ...grpc.CallOption) (*GetEpochResponse, error)
+	// Get the protocol config of a protocol version.
+	//
+	// With `version` unset, it returns the config of the current protocol
+	// version: on fullnodes, the version of their live system state; on kv-rpc,
+	// the version in force at the highest checkpoint it has indexed. A
+	// `version` above the current one fails with `NOT_FOUND`. kv-rpc also
+	// answers `NOT_FOUND` for a version the chain skipped: a protocol upgrade
+	// can advance the version by more than one, and a skipped version has no
+	// config. Fullnodes compute configs from their own binary and serve every
+	// version up to the current one.
+	//
+	// A server not set up to serve this method fails with `UNIMPLEMENTED` and
+	// reason `NOT_SERVED_HERE`.
+	GetProtocolConfig(ctx context.Context, in *GetProtocolConfigRequest, opts ...grpc.CallOption) (*GetProtocolConfigResponse, error)
 	// List checkpoints matching the provided filters.
 	//
 	// Checkpoints are returned in ascending or descending checkpoint sequence
@@ -102,6 +125,25 @@ func (c *ledgerServiceClient) BatchGetObjects(ctx context.Context, in *BatchGetO
 	return out, nil
 }
 
+func (c *ledgerServiceClient) ListObjectVersions(ctx context.Context, in *ListObjectVersionsRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[ListObjectVersionsResponse], error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	stream, err := c.cc.NewStream(ctx, &LedgerService_ServiceDesc.Streams[0], LedgerService_ListObjectVersions_FullMethodName, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	x := &grpc.GenericClientStream[ListObjectVersionsRequest, ListObjectVersionsResponse]{ClientStream: stream}
+	if err := x.ClientStream.SendMsg(in); err != nil {
+		return nil, err
+	}
+	if err := x.ClientStream.CloseSend(); err != nil {
+		return nil, err
+	}
+	return x, nil
+}
+
+// This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
+type LedgerService_ListObjectVersionsClient = grpc.ServerStreamingClient[ListObjectVersionsResponse]
+
 func (c *ledgerServiceClient) GetTransaction(ctx context.Context, in *GetTransactionRequest, opts ...grpc.CallOption) (*GetTransactionResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(GetTransactionResponse)
@@ -142,9 +184,19 @@ func (c *ledgerServiceClient) GetEpoch(ctx context.Context, in *GetEpochRequest,
 	return out, nil
 }
 
+func (c *ledgerServiceClient) GetProtocolConfig(ctx context.Context, in *GetProtocolConfigRequest, opts ...grpc.CallOption) (*GetProtocolConfigResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(GetProtocolConfigResponse)
+	err := c.cc.Invoke(ctx, LedgerService_GetProtocolConfig_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *ledgerServiceClient) ListCheckpoints(ctx context.Context, in *ListCheckpointsRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[ListCheckpointsResponse], error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	stream, err := c.cc.NewStream(ctx, &LedgerService_ServiceDesc.Streams[0], LedgerService_ListCheckpoints_FullMethodName, cOpts...)
+	stream, err := c.cc.NewStream(ctx, &LedgerService_ServiceDesc.Streams[1], LedgerService_ListCheckpoints_FullMethodName, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -163,7 +215,7 @@ type LedgerService_ListCheckpointsClient = grpc.ServerStreamingClient[ListCheckp
 
 func (c *ledgerServiceClient) ListTransactions(ctx context.Context, in *ListTransactionsRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[ListTransactionsResponse], error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	stream, err := c.cc.NewStream(ctx, &LedgerService_ServiceDesc.Streams[1], LedgerService_ListTransactions_FullMethodName, cOpts...)
+	stream, err := c.cc.NewStream(ctx, &LedgerService_ServiceDesc.Streams[2], LedgerService_ListTransactions_FullMethodName, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -182,7 +234,7 @@ type LedgerService_ListTransactionsClient = grpc.ServerStreamingClient[ListTrans
 
 func (c *ledgerServiceClient) ListEvents(ctx context.Context, in *ListEventsRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[ListEventsResponse], error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	stream, err := c.cc.NewStream(ctx, &LedgerService_ServiceDesc.Streams[2], LedgerService_ListEvents_FullMethodName, cOpts...)
+	stream, err := c.cc.NewStream(ctx, &LedgerService_ServiceDesc.Streams[3], LedgerService_ListEvents_FullMethodName, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -207,10 +259,31 @@ type LedgerServiceServer interface {
 	GetServiceInfo(context.Context, *GetServiceInfoRequest) (*GetServiceInfoResponse, error)
 	GetObject(context.Context, *GetObjectRequest) (*GetObjectResponse, error)
 	BatchGetObjects(context.Context, *BatchGetObjectsRequest) (*BatchGetObjectsResponse, error)
+	// List one object's history: its live versions and the versions at which it
+	// was deleted or wrapped, in ascending or descending version order, one per
+	// response frame, paged by cursor.
+	//
+	// Servers that prune history, such as fullnodes, list the versions they
+	// retain; see `ListObjectVersionsRequest`.
+	ListObjectVersions(*ListObjectVersionsRequest, grpc.ServerStreamingServer[ListObjectVersionsResponse]) error
 	GetTransaction(context.Context, *GetTransactionRequest) (*GetTransactionResponse, error)
 	BatchGetTransactions(context.Context, *BatchGetTransactionsRequest) (*BatchGetTransactionsResponse, error)
 	GetCheckpoint(context.Context, *GetCheckpointRequest) (*GetCheckpointResponse, error)
 	GetEpoch(context.Context, *GetEpochRequest) (*GetEpochResponse, error)
+	// Get the protocol config of a protocol version.
+	//
+	// With `version` unset, it returns the config of the current protocol
+	// version: on fullnodes, the version of their live system state; on kv-rpc,
+	// the version in force at the highest checkpoint it has indexed. A
+	// `version` above the current one fails with `NOT_FOUND`. kv-rpc also
+	// answers `NOT_FOUND` for a version the chain skipped: a protocol upgrade
+	// can advance the version by more than one, and a skipped version has no
+	// config. Fullnodes compute configs from their own binary and serve every
+	// version up to the current one.
+	//
+	// A server not set up to serve this method fails with `UNIMPLEMENTED` and
+	// reason `NOT_SERVED_HERE`.
+	GetProtocolConfig(context.Context, *GetProtocolConfigRequest) (*GetProtocolConfigResponse, error)
 	// List checkpoints matching the provided filters.
 	//
 	// Checkpoints are returned in ascending or descending checkpoint sequence
@@ -246,6 +319,9 @@ func (UnimplementedLedgerServiceServer) GetObject(context.Context, *GetObjectReq
 func (UnimplementedLedgerServiceServer) BatchGetObjects(context.Context, *BatchGetObjectsRequest) (*BatchGetObjectsResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method BatchGetObjects not implemented")
 }
+func (UnimplementedLedgerServiceServer) ListObjectVersions(*ListObjectVersionsRequest, grpc.ServerStreamingServer[ListObjectVersionsResponse]) error {
+	return status.Error(codes.Unimplemented, "method ListObjectVersions not implemented")
+}
 func (UnimplementedLedgerServiceServer) GetTransaction(context.Context, *GetTransactionRequest) (*GetTransactionResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method GetTransaction not implemented")
 }
@@ -257,6 +333,9 @@ func (UnimplementedLedgerServiceServer) GetCheckpoint(context.Context, *GetCheck
 }
 func (UnimplementedLedgerServiceServer) GetEpoch(context.Context, *GetEpochRequest) (*GetEpochResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method GetEpoch not implemented")
+}
+func (UnimplementedLedgerServiceServer) GetProtocolConfig(context.Context, *GetProtocolConfigRequest) (*GetProtocolConfigResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method GetProtocolConfig not implemented")
 }
 func (UnimplementedLedgerServiceServer) ListCheckpoints(*ListCheckpointsRequest, grpc.ServerStreamingServer[ListCheckpointsResponse]) error {
 	return status.Error(codes.Unimplemented, "method ListCheckpoints not implemented")
@@ -342,6 +421,17 @@ func _LedgerService_BatchGetObjects_Handler(srv interface{}, ctx context.Context
 	return interceptor(ctx, in, info, handler)
 }
 
+func _LedgerService_ListObjectVersions_Handler(srv interface{}, stream grpc.ServerStream) error {
+	m := new(ListObjectVersionsRequest)
+	if err := stream.RecvMsg(m); err != nil {
+		return err
+	}
+	return srv.(LedgerServiceServer).ListObjectVersions(m, &grpc.GenericServerStream[ListObjectVersionsRequest, ListObjectVersionsResponse]{ServerStream: stream})
+}
+
+// This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
+type LedgerService_ListObjectVersionsServer = grpc.ServerStreamingServer[ListObjectVersionsResponse]
+
 func _LedgerService_GetTransaction_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(GetTransactionRequest)
 	if err := dec(in); err != nil {
@@ -414,6 +504,24 @@ func _LedgerService_GetEpoch_Handler(srv interface{}, ctx context.Context, dec f
 	return interceptor(ctx, in, info, handler)
 }
 
+func _LedgerService_GetProtocolConfig_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetProtocolConfigRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(LedgerServiceServer).GetProtocolConfig(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: LedgerService_GetProtocolConfig_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(LedgerServiceServer).GetProtocolConfig(ctx, req.(*GetProtocolConfigRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _LedgerService_ListCheckpoints_Handler(srv interface{}, stream grpc.ServerStream) error {
 	m := new(ListCheckpointsRequest)
 	if err := stream.RecvMsg(m); err != nil {
@@ -482,8 +590,17 @@ var LedgerService_ServiceDesc = grpc.ServiceDesc{
 			MethodName: "GetEpoch",
 			Handler:    _LedgerService_GetEpoch_Handler,
 		},
+		{
+			MethodName: "GetProtocolConfig",
+			Handler:    _LedgerService_GetProtocolConfig_Handler,
+		},
 	},
 	Streams: []grpc.StreamDesc{
+		{
+			StreamName:    "ListObjectVersions",
+			Handler:       _LedgerService_ListObjectVersions_Handler,
+			ServerStreams: true,
+		},
 		{
 			StreamName:    "ListCheckpoints",
 			Handler:       _LedgerService_ListCheckpoints_Handler,

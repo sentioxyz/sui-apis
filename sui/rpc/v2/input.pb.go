@@ -152,6 +152,9 @@ const (
 	// Withdraw from `funder`'s balance under the `allowance` object, granted
 	// to the sender of the transaction.
 	FundsWithdrawal_SENDER_ALLOWANCE FundsWithdrawal_Source = 3
+	// Seize funds from the balance of `seized_from`, a frozen address, under
+	// the `seize_auth` object owned by the sender of the transaction.
+	FundsWithdrawal_FROZEN_ADDRESS FundsWithdrawal_Source = 4
 )
 
 // Enum value maps for FundsWithdrawal_Source.
@@ -161,12 +164,14 @@ var (
 		1: "SENDER",
 		2: "SPONSOR",
 		3: "SENDER_ALLOWANCE",
+		4: "FROZEN_ADDRESS",
 	}
 	FundsWithdrawal_Source_value = map[string]int32{
 		"SOURCE_UNKNOWN":   0,
 		"SENDER":           1,
 		"SPONSOR":          2,
 		"SENDER_ALLOWANCE": 3,
+		"FROZEN_ADDRESS":   4,
 	}
 )
 
@@ -334,7 +339,13 @@ type FundsWithdrawal struct {
 	Funder *string `protobuf:"bytes,4,opt,name=funder,proto3,oneof" json:"funder,omitempty"`
 	// `ObjectId` of the allowance object authorizing the withdrawal if `source`
 	// is `SENDER_ALLOWANCE`.
-	Allowance     *string `protobuf:"bytes,5,opt,name=allowance,proto3,oneof" json:"allowance,omitempty"`
+	Allowance *string `protobuf:"bytes,5,opt,name=allowance,proto3,oneof" json:"allowance,omitempty"`
+	// The frozen address whose balance is seized if `source` is
+	// `FROZEN_ADDRESS`.
+	SeizedFrom *string `protobuf:"bytes,6,opt,name=seized_from,json=seizedFrom,proto3,oneof" json:"seized_from,omitempty"`
+	// `ObjectId` of the seize authorization object authorizing the withdrawal
+	// if `source` is `FROZEN_ADDRESS`.
+	SeizeAuth     *string `protobuf:"bytes,7,opt,name=seize_auth,json=seizeAuth,proto3,oneof" json:"seize_auth,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -404,6 +415,20 @@ func (x *FundsWithdrawal) GetAllowance() string {
 	return ""
 }
 
+func (x *FundsWithdrawal) GetSeizedFrom() string {
+	if x != nil && x.SeizedFrom != nil {
+		return *x.SeizedFrom
+	}
+	return ""
+}
+
+func (x *FundsWithdrawal) GetSeizeAuth() string {
+	if x != nil && x.SeizeAuth != nil {
+		return *x.SeizeAuth
+	}
+	return ""
+}
+
 var File_sui_rpc_v2_input_proto protoreflect.FileDescriptor
 
 const file_sui_rpc_v2_input_proto_rawDesc = "" +
@@ -448,26 +473,33 @@ const file_sui_rpc_v2_input_proto_rawDesc = "" +
 	"\v_mutabilityB\x13\n" +
 	"\x11_funds_withdrawalB\n" +
 	"\n" +
-	"\b_literal\"\xdb\x02\n" +
+	"\b_literal\"\xd8\x03\n" +
 	"\x0fFundsWithdrawal\x12\x1b\n" +
 	"\x06amount\x18\x01 \x01(\x04H\x00R\x06amount\x88\x01\x01\x12 \n" +
 	"\tcoin_type\x18\x02 \x01(\tH\x01R\bcoinType\x88\x01\x01\x12?\n" +
 	"\x06source\x18\x03 \x01(\x0e2\".sui.rpc.v2.FundsWithdrawal.SourceH\x02R\x06source\x88\x01\x01\x12\x1b\n" +
 	"\x06funder\x18\x04 \x01(\tH\x03R\x06funder\x88\x01\x01\x12!\n" +
-	"\tallowance\x18\x05 \x01(\tH\x04R\tallowance\x88\x01\x01\"K\n" +
+	"\tallowance\x18\x05 \x01(\tH\x04R\tallowance\x88\x01\x01\x12$\n" +
+	"\vseized_from\x18\x06 \x01(\tH\x05R\n" +
+	"seizedFrom\x88\x01\x01\x12\"\n" +
+	"\n" +
+	"seize_auth\x18\a \x01(\tH\x06R\tseizeAuth\x88\x01\x01\"_\n" +
 	"\x06Source\x12\x12\n" +
 	"\x0eSOURCE_UNKNOWN\x10\x00\x12\n" +
 	"\n" +
 	"\x06SENDER\x10\x01\x12\v\n" +
 	"\aSPONSOR\x10\x02\x12\x14\n" +
-	"\x10SENDER_ALLOWANCE\x10\x03B\t\n" +
+	"\x10SENDER_ALLOWANCE\x10\x03\x12\x12\n" +
+	"\x0eFROZEN_ADDRESS\x10\x04B\t\n" +
 	"\a_amountB\f\n" +
 	"\n" +
 	"_coin_typeB\t\n" +
 	"\a_sourceB\t\n" +
 	"\a_funderB\f\n" +
 	"\n" +
-	"_allowanceB\x96\x01\n" +
+	"_allowanceB\x0e\n" +
+	"\f_seized_fromB\r\n" +
+	"\v_seize_authB\x96\x01\n" +
 	"\x0ecom.sui.rpc.v2B\n" +
 	"InputProtoP\x01Z.github.com/sentioxyz/sui-apis/sui/rpc/v2;rpcv2\xa2\x02\x03SRX\xaa\x02\n" +
 	"Sui.Rpc.V2\xca\x02\n" +

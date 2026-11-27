@@ -26,6 +26,7 @@ const (
 	MovePackageService_GetDatatype_FullMethodName         = "/sui.rpc.v2.MovePackageService/GetDatatype"
 	MovePackageService_GetFunction_FullMethodName         = "/sui.rpc.v2.MovePackageService/GetFunction"
 	MovePackageService_ListPackageVersions_FullMethodName = "/sui.rpc.v2.MovePackageService/ListPackageVersions"
+	MovePackageService_ListSystemPackages_FullMethodName  = "/sui.rpc.v2.MovePackageService/ListSystemPackages"
 )
 
 // MovePackageServiceClient is the client API for MovePackageService service.
@@ -36,6 +37,9 @@ type MovePackageServiceClient interface {
 	GetDatatype(ctx context.Context, in *GetDatatypeRequest, opts ...grpc.CallOption) (*GetDatatypeResponse, error)
 	GetFunction(ctx context.Context, in *GetFunctionRequest, opts ...grpc.CallOption) (*GetFunctionResponse, error)
 	ListPackageVersions(ctx context.Context, in *ListPackageVersionsRequest, opts ...grpc.CallOption) (*ListPackageVersionsResponse, error)
+	// List the system packages as of a checkpoint, or the latest set, each at
+	// its latest version then.
+	ListSystemPackages(ctx context.Context, in *ListSystemPackagesRequest, opts ...grpc.CallOption) (*ListSystemPackagesResponse, error)
 }
 
 type movePackageServiceClient struct {
@@ -86,6 +90,16 @@ func (c *movePackageServiceClient) ListPackageVersions(ctx context.Context, in *
 	return out, nil
 }
 
+func (c *movePackageServiceClient) ListSystemPackages(ctx context.Context, in *ListSystemPackagesRequest, opts ...grpc.CallOption) (*ListSystemPackagesResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ListSystemPackagesResponse)
+	err := c.cc.Invoke(ctx, MovePackageService_ListSystemPackages_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // MovePackageServiceServer is the server API for MovePackageService service.
 // All implementations must embed UnimplementedMovePackageServiceServer
 // for forward compatibility.
@@ -94,6 +108,9 @@ type MovePackageServiceServer interface {
 	GetDatatype(context.Context, *GetDatatypeRequest) (*GetDatatypeResponse, error)
 	GetFunction(context.Context, *GetFunctionRequest) (*GetFunctionResponse, error)
 	ListPackageVersions(context.Context, *ListPackageVersionsRequest) (*ListPackageVersionsResponse, error)
+	// List the system packages as of a checkpoint, or the latest set, each at
+	// its latest version then.
+	ListSystemPackages(context.Context, *ListSystemPackagesRequest) (*ListSystemPackagesResponse, error)
 	mustEmbedUnimplementedMovePackageServiceServer()
 }
 
@@ -115,6 +132,9 @@ func (UnimplementedMovePackageServiceServer) GetFunction(context.Context, *GetFu
 }
 func (UnimplementedMovePackageServiceServer) ListPackageVersions(context.Context, *ListPackageVersionsRequest) (*ListPackageVersionsResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method ListPackageVersions not implemented")
+}
+func (UnimplementedMovePackageServiceServer) ListSystemPackages(context.Context, *ListSystemPackagesRequest) (*ListSystemPackagesResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method ListSystemPackages not implemented")
 }
 func (UnimplementedMovePackageServiceServer) mustEmbedUnimplementedMovePackageServiceServer() {}
 func (UnimplementedMovePackageServiceServer) testEmbeddedByValue()                            {}
@@ -209,6 +229,24 @@ func _MovePackageService_ListPackageVersions_Handler(srv interface{}, ctx contex
 	return interceptor(ctx, in, info, handler)
 }
 
+func _MovePackageService_ListSystemPackages_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListSystemPackagesRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(MovePackageServiceServer).ListSystemPackages(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: MovePackageService_ListSystemPackages_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(MovePackageServiceServer).ListSystemPackages(ctx, req.(*ListSystemPackagesRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // MovePackageService_ServiceDesc is the grpc.ServiceDesc for MovePackageService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -231,6 +269,10 @@ var MovePackageService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "ListPackageVersions",
 			Handler:    _MovePackageService_ListPackageVersions_Handler,
+		},
+		{
+			MethodName: "ListSystemPackages",
+			Handler:    _MovePackageService_ListSystemPackages_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

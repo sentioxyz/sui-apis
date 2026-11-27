@@ -80,8 +80,10 @@ const (
 	// The stop reason was not specified.
 	QueryEndReason_QUERY_END_REASON_UNKNOWN QueryEndReason = 0
 	// The response reached the requested item limit. The final matching item's
-	// frame carries `QueryEnd` and the final watermark. Resume from that frame's
-	// `Watermark.cursor` to continue reading the same effective interval.
+	// frame carries `QueryEnd`, plus the final watermark where frames carry
+	// one. Resume from that frame's `Watermark.cursor`, or, where frames carry
+	// no watermark, from the cursor the method returns with that item, to
+	// continue reading the same effective interval.
 	QueryEndReason_QUERY_END_REASON_ITEM_LIMIT QueryEndReason = 1
 	// The response reached the server's per-request bucket-fetch budget for
 	// filtered scans before reaching the effective interval bound. The terminal
@@ -89,16 +91,19 @@ const (
 	// frontier from which to resume.
 	QueryEndReason_QUERY_END_REASON_SCAN_LIMIT QueryEndReason = 2
 	// The scan reached the edge of the window the request set: its checkpoint
-	// range bound, or a start or end position the request set within a
+	// range bound, a start or end position the request set within a
 	// checkpoint at that range's edge (for example `end_transaction_index` on
-	// `ListTransactionsRequest`). The terminal frame carries no item.
+	// `ListTransactionsRequest`), or a version range. Despite its name, it
+	// applies to any request window. A stream's terminal frame carries no
+	// item.
 	QueryEndReason_QUERY_END_REASON_CHECKPOINT_BOUND QueryEndReason = 3
-	// The scan reached an exclusive cursor bound. The terminal frame carries no
-	// item. Its watermark cursor represents that resolved bound without claiming
-	// that its containing checkpoint was fully covered.
+	// The scan reached an exclusive cursor bound. A stream's terminal frame
+	// carries no item. Where frames carry a watermark, its cursor represents
+	// that resolved bound without claiming that its containing checkpoint was
+	// fully covered.
 	QueryEndReason_QUERY_END_REASON_CURSOR_BOUND QueryEndReason = 4
-	// The scan reached the currently indexed ledger tip. The terminal frame
-	// carries no item.
+	// The scan reached the currently indexed ledger tip. A stream's terminal
+	// frame carries no item.
 	QueryEndReason_QUERY_END_REASON_LEDGER_TIP QueryEndReason = 5
 )
 
@@ -149,35 +154,30 @@ func (QueryEndReason) EnumDescriptor() ([]byte, []int) {
 	return file_sui_rpc_v2_query_options_proto_rawDescGZIP(), []int{1}
 }
 
-// Cursor-bounded query options.
+// Cursor-bounded options for a listing request.
 //
-// `after` and `before` are canonical ledger-position bounds, not
-// ordering-relative cursors. `after` always excludes items at or below that
-// cursor, and `before` always excludes items at or above that cursor. Ordering
-// only controls the order of returned items within the resulting open interval.
+// `after` and `before` are opaque, exclusive bounds in the listing's canonical
+// order. `after` always excludes items at or below that cursor, and `before`
+// always excludes items at or above that cursor. Their meaning does not depend
+// on `ordering`, which only sets the order of results within the bounded
+// interval.
 //
-// When a request also specifies a checkpoint range, cursor bounds and
-// checkpoint bounds compose by intersection: results come only from ledger
-// positions inside both. Checkpoint bounds are likewise canonical and
-// ordering-independent.
+// Other range fields on the request, such as checkpoint or version bounds,
+// compose with the cursor bounds by intersection: results come only from
+// inside both.
 //
-// For example, with `after = A`, `before = B`, `ordering = DESCENDING`, and
-// `limit = N`, the response contains up to N matching items in descending
-// order from the interval `(A, B)`. If the response ends with
-// `QUERY_END_REASON_ITEM_LIMIT`, resume by keeping `after = A` and setting
-// `before` to the last `Watermark.cursor` received. That cursor is the
-// lowest position reached in ledger order, so it becomes the next exclusive
-// upper bound.
+// Each method sets its own `limit` default and maximum and documents how to
+// resume.
 type QueryOptions struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The maximum number of items to return. Each method applies its own default
-	// and maximum. QueryEnd does not count against this limit.
+	// and maximum.
 	Limit *uint32 `protobuf:"varint,1,opt,name=limit,proto3,oneof" json:"limit,omitempty"`
 	// Opaque exclusive lower bound. Results must be strictly after this cursor in
-	// canonical ledger order.
+	// the listing's canonical order.
 	After []byte `protobuf:"bytes,2,opt,name=after,proto3,oneof" json:"after,omitempty"`
 	// Opaque exclusive upper bound. Results must be strictly before this cursor
-	// in canonical ledger order.
+	// in the listing's canonical order.
 	Before []byte `protobuf:"bytes,3,opt,name=before,proto3,oneof" json:"before,omitempty"`
 	// Ordering for returned results. Defaults to ASCENDING.
 	//
@@ -355,6 +355,14 @@ func (x *LedgerPosition) GetEventIndex() uint32 {
 // index incremented, or end a page before it at its key. In both cases pass
 // `cursor` as `options.after` with a start and as `options.before` with an
 // end.
+//
+// For example, with `after = A`, `before = B`, `ordering = DESCENDING`, and
+// `limit = N`, the response contains up to N matching items in descending
+// order from the interval `(A, B)`. If the response ends with
+// `QUERY_END_REASON_ITEM_LIMIT`, resume by keeping `after = A` and setting
+// `before` to the last `Watermark.cursor` received. That cursor is the
+// lowest position reached in ledger order, so it becomes the next exclusive
+// upper bound.
 type Watermark struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Opaque cursor at the resume point. Set on every watermark. Use as
@@ -373,10 +381,12 @@ type Watermark struct {
 	// interval at checkpoints `>= checkpoint`. This boundary never regresses in
 	// the scan direction, but it may repeat while the cursor advances.
 	//
-	// Unset until the scan's first checkpoint is fully covered. For example, a
-	// scan resumed from a cursor that lands mid-checkpoint leaves this unset
-	// until the next checkpoint boundary in the scan direction is fully covered.
-	// A watermark still has a valid resume cursor while this field is unset.
+	// A starting cursor vouches for what precedes it: a scan resumed from an
+	// `after` cursor in checkpoint `c` may report `c - 1` from its first frame,
+	// and a descending scan resumed from a `before` cursor in `c` may report
+	// `c + 1`. Otherwise this is unset until the scan's first checkpoint is
+	// fully covered. A watermark still has a valid resume cursor while this
+	// field is unset.
 	Checkpoint *uint64 `protobuf:"varint,2,opt,name=checkpoint,proto3,oneof" json:"checkpoint,omitempty"`
 	// The resume point in ledger coordinates. Set on every watermark by servers
 	// that support it.
@@ -455,11 +465,17 @@ func (x *Watermark) GetCursorPosition() *LedgerPosition {
 
 // Marker for the final frame of a successful query stream. Every successful
 // stream sets `QueryEnd` on exactly one frame, after which no further frames
-// are sent. That frame always carries the final watermark. For `ItemLimit`, it
-// also carries the final matching item; for every other reason it carries no
-// item. A ScanLimit terminal watermark may repeat the previous frame's cursor
-// when its authoritative scan frontier was already emitted; this does not
-// repeat an item.
+// are sent. On streams whose frames carry a `Watermark`, that frame always
+// carries the final watermark. For `ItemLimit`, it also carries the final
+// matching item; for every other reason it carries no item. A ScanLimit
+// terminal watermark may repeat the previous frame's cursor when its
+// authoritative scan frontier was already emitted; this does not repeat an
+// item.
+//
+// `QueryEnd` marks a frame; it is not an item, and it does not count against
+// `QueryOptions.limit`. A paged unary listing sets `QueryEnd` on every
+// response, alongside that page's items; the rules above about the final
+// frame and its item apply to streams.
 //
 // A stream that fails or is cancelled terminates with a gRPC status and does
 // not send `QueryEnd`.

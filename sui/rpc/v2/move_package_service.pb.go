@@ -36,13 +36,25 @@ type GetPackageRequest struct {
 	// Optional. Return the package in `package_id`'s upgrade lineage that
 	// matches one of the following:
 	//
-	//   - `version`: the package with exactly this version.
+	//   - `version`: the package with exactly this version. A server that has
+	//     pruned this version fails with `OUT_OF_RANGE` (see
+	//     `ErrorReason.BELOW_EARLIEST_AVAILABLE`). While it rebuilds history
+	//     after restoring from a snapshot, a version it may still store fails
+	//     with `UNAVAILABLE` and reason `NOT_READY` instead. A server that keeps
+	//     only the latest version of each object fails an older version of a
+	//     system package with `OUT_OF_RANGE` and reason
+	//     `ErrorReason.VERSION_NOT_RETAINED`.
 	//   - `at_checkpoint`: the latest package that existed at or before this
-	//     checkpoint. The checkpoint must be at or below the highest checkpoint
-	//     the server has indexed; larger values fail with `NOT_FOUND` instead of
-	//     resolving to the latest known version, so a successful response is
-	//     exact as of `at_checkpoint`. Servers that prune history may also fail
-	//     with `NOT_FOUND` for checkpoints below their lowest available one.
+	//     checkpoint, so a successful response is exact as of `at_checkpoint`. A
+	//     lineage first published after this checkpoint is `NOT_FOUND`. Outside
+	//     the checkpoints the server has indexed, it fails as a request pinned to
+	//     a checkpoint (see `ErrorReason.ABOVE_LATEST_AVAILABLE` and
+	//     `BELOW_EARLIEST_AVAILABLE`). Servers may fail it with `UNAVAILABLE`
+	//     and reason `NOT_READY` while they rebuild history after restoring from
+	//     a snapshot.
+	//
+	// Servers without RPC indexes may fail a selector with `UNIMPLEMENTED` and
+	// reason `NOT_SERVED_HERE`.
 	//
 	// If neither is set, the package stored at `package_id` is returned.
 	//
@@ -394,20 +406,132 @@ func (x *GetFunctionResponse) GetFunction() *FunctionDescriptor {
 	return nil
 }
 
+// Servers without the indexes this method needs fail it with `UNIMPLEMENTED`
+// and reason `NOT_SERVED_HERE`. Servers may fail any `ListPackageVersions`
+// request with `UNAVAILABLE` and reason `NOT_READY` while they rebuild history
+// after restoring from a snapshot.
 type ListPackageVersionsRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// Required. The `storage_id` of any version of the package.
+	// The `storage_id` of any version of a package, to list the versions of
+	// that package's upgrade lineage. When unset, the request lists the
+	// versions of every package by publish checkpoint (see `options`).
 	PackageId *string `protobuf:"bytes,1,opt,name=package_id,json=packageId,proto3,oneof" json:"package_id,omitempty"`
 	// The maximum number of versions to return. The service may return fewer than this value.
 	// If unspecified, at most `1000` entries will be returned.
 	// The maximum value is `10000`; values above `10000` will be coerced to `10000`.
+	//
+	// New clients use `options`. Must be unset when `package_id` is unset or
+	// the request sets `options`, `start_version`, `end_version`,
+	// `start_checkpoint` or `end_checkpoint` (`INVALID_ARGUMENT` otherwise).
 	PageSize *uint32 `protobuf:"varint,2,opt,name=page_size,json=pageSize,proto3,oneof" json:"page_size,omitempty"`
 	// A page token, received from a previous `ListPackageVersions` call.
 	// Provide this to retrieve the subsequent page.
 	//
 	// When paginating, all other parameters provided to `ListPackageVersions` must
 	// match the call that provided the page token.
-	PageToken     []byte `protobuf:"bytes,3,opt,name=page_token,json=pageToken,proto3,oneof" json:"page_token,omitempty"`
+	//
+	// A page token names the first version of the next page, so the client
+	// holds the version below it. A page token naming a version past what this
+	// server has indexed gets an empty page without `next_page_token`. A page
+	// token whose next page would skip versions the server does not retain
+	// fails with `OUT_OF_RANGE` (see `options`).
+	//
+	// New clients use `options`. Must be unset when `package_id` is unset or
+	// the request sets `options`, `start_version`, `end_version`,
+	// `start_checkpoint` or `end_checkpoint` (`INVALID_ARGUMENT` otherwise).
+	PageToken []byte `protobuf:"bytes,3,opt,name=page_token,json=pageToken,proto3,oneof" json:"page_token,omitempty"`
+	// Optional. Cursor paging (see `QueryOptions`). A request with `package_id`
+	// unset, or with `start_version`, `end_version`, `start_checkpoint` or
+	// `end_checkpoint` set, pages this way even without `options`. `page_size`
+	// and `page_token` must then be unset. Every response sets `end` and never
+	// `next_page_token`. Servers that predate these fields ignore them and
+	// never set `end`.
+	//
+	// With `package_id` set, this listing is ordered by ascending version. With
+	// `package_id` unset, it is ordered by ascending publish checkpoint, then
+	// `original_id`, then version. `limit` defaults to `1000` and is coerced to
+	// at most `10000`. Every page but the last holds `limit` versions. Resume
+	// from the last version's `cursor`, as `after` when ascending or `before`
+	// when descending. A malformed cursor, or one from another listing (of
+	// another package, or of every package when `package_id` is set, or vice
+	// versa), fails with `INVALID_ARGUMENT`. A cursor also records the highest
+	// checkpoint the server that returned it had indexed.
+	//
+	// With `package_id` set, a package this server has not indexed is
+	// `NOT_FOUND`, as in `GetPackage`, unless a cursor comes from a server that
+	// has indexed further; such a cursor is handled as a cursor past the tip.
+	//
+	// Past what this server has indexed, the listing follows the
+	// `LedgerService` `List*` RPCs (see `ErrorReason.ABOVE_LATEST_AVAILABLE`).
+	// A descending listing fails with `OUT_OF_RANGE` when its `end_checkpoint`
+	// is above `firstUnavailableCheckpoint` (one above the highest checkpoint
+	// the server has indexed), or, with `end_checkpoint` unset, when its
+	// `start_checkpoint` is at or above `firstUnavailableCheckpoint` or a
+	// cursor names a version this server has not indexed. An ascending listing
+	// is never refused for these: unless `end_version` or a `before` cursor
+	// ends it first, it lists through the highest indexed checkpoint and ends
+	// with `QUERY_END_REASON_LEDGER_TIP`.
+	//
+	// On a server that prunes history, a listing of one package in cursor
+	// paging with `start_checkpoint` unset covers only the versions the server
+	// stores: a version range that starts below the oldest of them starts at
+	// it, so a descending listing without an `after` cursor ends there with a
+	// short last page, and one with only a `before` cursor at or below that
+	// version lists nothing. Nothing marks that version as different from a
+	// package's first version.
+	//
+	// A request that continues a listing names a version the client already
+	// holds: the version an `after` cursor names, or the version below a
+	// `page_token`'s. When the range starts just above that version (no higher
+	// `start_version` or `start_checkpoint` bounds it) and versions between it
+	// and the oldest version the server stores are gone, the request fails with
+	// `OUT_OF_RANGE` and reason `BELOW_EARLIEST_AVAILABLE` in either ordering
+	// rather than skip them. Such a listing can only be completed from a server
+	// that retains those versions.
+	Options *QueryOptions `protobuf:"bytes,5,opt,name=options,proto3,oneof" json:"options,omitempty"`
+	// Optional. Start of the version range to list (inclusive). Intersects with
+	// every other bound. Must be unset when `package_id` is unset.
+	StartVersion *uint64 `protobuf:"varint,6,opt,name=start_version,json=startVersion,proto3,oneof" json:"start_version,omitempty"`
+	// Optional. End of the version range to list (exclusive). Intersects with
+	// every other bound. Below `start_version` it fails with
+	// `INVALID_ARGUMENT`; equal to it, the range lists nothing. Must be unset
+	// when `package_id` is unset.
+	EndVersion *uint64 `protobuf:"varint,7,opt,name=end_version,json=endVersion,proto3,oneof" json:"end_version,omitempty"`
+	// Optional. Start of the checkpoint range to list (inclusive): only
+	// versions published in this checkpoint or later. The listing covers the
+	// versions published in the range, not the packages' state at one
+	// checkpoint. Intersects with every other bound. Unless the range is
+	// empty, servers that prune history fail with `OUT_OF_RANGE` and reason
+	// `BELOW_EARLIEST_AVAILABLE` for a checkpoint below the lowest one they can
+	// list every publish from, unless an `after` cursor bounds the listing at
+	// or above that checkpoint.
+	//
+	// In a listing of every package, if unset, the listing starts at that
+	// checkpoint, which is genesis on servers that keep full history, and
+	// covers the publishes from that checkpoint on: a descending listing
+	// without an `after` cursor at or above that checkpoint ends there with a
+	// short last page. With `start_checkpoint` unset, a listing in either
+	// order after an `after` cursor below that checkpoint fails with
+	// `OUT_OF_RANGE` and reason `BELOW_EARLIEST_AVAILABLE` rather than skip
+	// the publishes in between. A `before` cursor below that checkpoint leaves
+	// nothing to list.
+	//
+	// Servers that predate this field fail requests with `package_id` unset
+	// with `INVALID_ARGUMENT`.
+	StartCheckpoint *uint64 `protobuf:"varint,8,opt,name=start_checkpoint,json=startCheckpoint,proto3,oneof" json:"start_checkpoint,omitempty"`
+	// Optional. End of the checkpoint range to list (exclusive): only versions
+	// published before this checkpoint. Below `start_checkpoint` it fails with
+	// `INVALID_ARGUMENT`; equal to it, the range lists nothing and is never
+	// refused as pruned. If unset, the range ends at the highest checkpoint the
+	// server has indexed. In a request with no lower bound of its own (no
+	// `start_checkpoint` and no `after` cursor), an `end_checkpoint` at or
+	// below the lowest checkpoint the server can list every publish from fails
+	// with `OUT_OF_RANGE` and reason `BELOW_EARLIEST_AVAILABLE`.
+	//
+	// With `end_checkpoint` set, `QUERY_END_REASON_LEDGER_TIP` means the server
+	// stopped at its highest indexed checkpoint, short of `end_checkpoint`:
+	// retry later or on another replica.
+	EndCheckpoint *uint64 `protobuf:"varint,9,opt,name=end_checkpoint,json=endCheckpoint,proto3,oneof" json:"end_checkpoint,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -463,13 +587,66 @@ func (x *ListPackageVersionsRequest) GetPageToken() []byte {
 	return nil
 }
 
+func (x *ListPackageVersionsRequest) GetOptions() *QueryOptions {
+	if x != nil {
+		return x.Options
+	}
+	return nil
+}
+
+func (x *ListPackageVersionsRequest) GetStartVersion() uint64 {
+	if x != nil && x.StartVersion != nil {
+		return *x.StartVersion
+	}
+	return 0
+}
+
+func (x *ListPackageVersionsRequest) GetEndVersion() uint64 {
+	if x != nil && x.EndVersion != nil {
+		return *x.EndVersion
+	}
+	return 0
+}
+
+func (x *ListPackageVersionsRequest) GetStartCheckpoint() uint64 {
+	if x != nil && x.StartCheckpoint != nil {
+		return *x.StartCheckpoint
+	}
+	return 0
+}
+
+func (x *ListPackageVersionsRequest) GetEndCheckpoint() uint64 {
+	if x != nil && x.EndCheckpoint != nil {
+		return *x.EndCheckpoint
+	}
+	return 0
+}
+
 type ListPackageVersionsResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// List of all package versions, ordered by version.
+	// The listed versions in this listing's order (see
+	// `ListPackageVersionsRequest.options`), or in reverse when
+	// `options.ordering` is `ORDERING_DESCENDING`.
 	Versions []*PackageVersion `protobuf:"bytes,1,rep,name=versions,proto3" json:"versions,omitempty"`
 	// A token, which can be sent as `page_token` to retrieve the next page.
-	// If this field is omitted, there are no subsequent pages.
+	// If this field is omitted, there are no subsequent pages. Never set in
+	// cursor paging (see `ListPackageVersionsRequest.options`).
 	NextPageToken []byte `protobuf:"bytes,2,opt,name=next_page_token,json=nextPageToken,proto3,oneof" json:"next_page_token,omitempty"`
+	// Set on every response in cursor paging (see
+	// `ListPackageVersionsRequest.options`), and never otherwise. A full page
+	// ends with `QUERY_END_REASON_ITEM_LIMIT`; a shorter one, the last, with:
+	//
+	//   - `QUERY_END_REASON_CHECKPOINT_BOUND`: reached `end_version` or
+	//     `start_version`, the end of the checkpoint range, or, descending, the
+	//     package's first version (on a server that prunes history, the oldest
+	//     version it stores) or, listing every package, the lowest checkpoint
+	//     the server can list every publish from.
+	//   - `QUERY_END_REASON_CURSOR_BOUND`: reached the far cursor (`before`
+	//     ascending, `after` descending).
+	//   - `QUERY_END_REASON_LEDGER_TIP`: an ascending listing reached the highest
+	//     checkpoint the server has indexed, below `end_checkpoint` if set; later
+	//     publishes can extend it.
+	End           *QueryEnd `protobuf:"bytes,3,opt,name=end,proto3,oneof" json:"end,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -518,20 +695,142 @@ func (x *ListPackageVersionsResponse) GetNextPageToken() []byte {
 	return nil
 }
 
+func (x *ListPackageVersionsResponse) GetEnd() *QueryEnd {
+	if x != nil {
+		return x.End
+	}
+	return nil
+}
+
+type ListSystemPackagesRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Optional. Return the system packages as of the end of this checkpoint.
+	// If unset, return the latest set as of the highest checkpoint the server
+	// has indexed.
+	//
+	// Outside the checkpoints the server has indexed, it fails as a request
+	// pinned to a checkpoint (see `ErrorReason.ABOVE_LATEST_AVAILABLE` and
+	// `BELOW_EARLIEST_AVAILABLE`). Servers without RPC indexes fail the request
+	// with `UNIMPLEMENTED` and reason `NOT_SERVED_HERE`, with or without
+	// `at_checkpoint`. Servers may fail it with `UNAVAILABLE` and reason
+	// `NOT_READY` while their index is empty or they rebuild history after
+	// restoring from a snapshot. Any of these fails the whole request, so a
+	// successful response is the complete set.
+	AtCheckpoint  *uint64 `protobuf:"varint,1,opt,name=at_checkpoint,json=atCheckpoint,proto3,oneof" json:"at_checkpoint,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListSystemPackagesRequest) Reset() {
+	*x = ListSystemPackagesRequest{}
+	mi := &file_sui_rpc_v2_move_package_service_proto_msgTypes[8]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListSystemPackagesRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListSystemPackagesRequest) ProtoMessage() {}
+
+func (x *ListSystemPackagesRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_sui_rpc_v2_move_package_service_proto_msgTypes[8]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListSystemPackagesRequest.ProtoReflect.Descriptor instead.
+func (*ListSystemPackagesRequest) Descriptor() ([]byte, []int) {
+	return file_sui_rpc_v2_move_package_service_proto_rawDescGZIP(), []int{8}
+}
+
+func (x *ListSystemPackagesRequest) GetAtCheckpoint() uint64 {
+	if x != nil && x.AtCheckpoint != nil {
+		return *x.AtCheckpoint
+	}
+	return 0
+}
+
+type ListSystemPackagesResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The system packages that existed at the end of `at_checkpoint`, or of the
+	// highest checkpoint the server has indexed if it is unset, ordered by
+	// `package_id`, each at its latest version by then. System packages are
+	// upgraded in place, so `original_id` equals `package_id`. `checkpoint` may
+	// be unset as `PackageVersion.checkpoint` describes; `cursor` is never set.
+	SystemPackages []*PackageVersion `protobuf:"bytes,1,rep,name=system_packages,json=systemPackages,proto3" json:"system_packages,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
+}
+
+func (x *ListSystemPackagesResponse) Reset() {
+	*x = ListSystemPackagesResponse{}
+	mi := &file_sui_rpc_v2_move_package_service_proto_msgTypes[9]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListSystemPackagesResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListSystemPackagesResponse) ProtoMessage() {}
+
+func (x *ListSystemPackagesResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_sui_rpc_v2_move_package_service_proto_msgTypes[9]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListSystemPackagesResponse.ProtoReflect.Descriptor instead.
+func (*ListSystemPackagesResponse) Descriptor() ([]byte, []int) {
+	return file_sui_rpc_v2_move_package_service_proto_rawDescGZIP(), []int{9}
+}
+
+func (x *ListSystemPackagesResponse) GetSystemPackages() []*PackageVersion {
+	if x != nil {
+		return x.SystemPackages
+	}
+	return nil
+}
+
 // A simplified representation of a package version
 type PackageVersion struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The storage ID of this package version
 	PackageId *string `protobuf:"bytes,1,opt,name=package_id,json=packageId,proto3,oneof" json:"package_id,omitempty"`
 	// The version number
-	Version       *uint64 `protobuf:"varint,2,opt,name=version,proto3,oneof" json:"version,omitempty"`
+	Version *uint64 `protobuf:"varint,2,opt,name=version,proto3,oneof" json:"version,omitempty"`
+	// The checkpoint in which this version was published. Servers that prune
+	// history may leave this unset for versions published before their lowest
+	// available checkpoint.
+	Checkpoint *uint64 `protobuf:"varint,3,opt,name=checkpoint,proto3,oneof" json:"checkpoint,omitempty"`
+	// The opaque position of this version in the listing, for use as
+	// `ListPackageVersionsRequest.options.after` or `options.before`.
+	Cursor []byte `protobuf:"bytes,4,opt,name=cursor,proto3,oneof" json:"cursor,omitempty"`
+	// The `original_id` of this version's package: the `storage_id` of its
+	// first version, shared by every version in its upgrade lineage.
+	OriginalId    *string `protobuf:"bytes,5,opt,name=original_id,json=originalId,proto3,oneof" json:"original_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *PackageVersion) Reset() {
 	*x = PackageVersion{}
-	mi := &file_sui_rpc_v2_move_package_service_proto_msgTypes[8]
+	mi := &file_sui_rpc_v2_move_package_service_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -543,7 +842,7 @@ func (x *PackageVersion) String() string {
 func (*PackageVersion) ProtoMessage() {}
 
 func (x *PackageVersion) ProtoReflect() protoreflect.Message {
-	mi := &file_sui_rpc_v2_move_package_service_proto_msgTypes[8]
+	mi := &file_sui_rpc_v2_move_package_service_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -556,7 +855,7 @@ func (x *PackageVersion) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PackageVersion.ProtoReflect.Descriptor instead.
 func (*PackageVersion) Descriptor() ([]byte, []int) {
-	return file_sui_rpc_v2_move_package_service_proto_rawDescGZIP(), []int{8}
+	return file_sui_rpc_v2_move_package_service_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *PackageVersion) GetPackageId() string {
@@ -573,12 +872,33 @@ func (x *PackageVersion) GetVersion() uint64 {
 	return 0
 }
 
+func (x *PackageVersion) GetCheckpoint() uint64 {
+	if x != nil && x.Checkpoint != nil {
+		return *x.Checkpoint
+	}
+	return 0
+}
+
+func (x *PackageVersion) GetCursor() []byte {
+	if x != nil {
+		return x.Cursor
+	}
+	return nil
+}
+
+func (x *PackageVersion) GetOriginalId() string {
+	if x != nil && x.OriginalId != nil {
+		return *x.OriginalId
+	}
+	return ""
+}
+
 var File_sui_rpc_v2_move_package_service_proto protoreflect.FileDescriptor
 
 const file_sui_rpc_v2_move_package_service_proto_rawDesc = "" +
 	"\n" +
 	"%sui/rpc/v2/move_package_service.proto\x12\n" +
-	"sui.rpc.v2\x1a\x1dsui/rpc/v2/move_package.proto\"\x95\x01\n" +
+	"sui.rpc.v2\x1a\x1dsui/rpc/v2/move_package.proto\x1a\x1esui/rpc/v2/query_options.proto\"\x95\x01\n" +
 	"\x11GetPackageRequest\x12\"\n" +
 	"\n" +
 	"package_id\x18\x01 \x01(\tH\x01R\tpackageId\x88\x01\x01\x12\x1a\n" +
@@ -614,34 +934,63 @@ const file_sui_rpc_v2_move_package_service_proto_rawDesc = "" +
 	"\x05_name\"c\n" +
 	"\x13GetFunctionResponse\x12?\n" +
 	"\bfunction\x18\x01 \x01(\v2\x1e.sui.rpc.v2.FunctionDescriptorH\x00R\bfunction\x88\x01\x01B\v\n" +
-	"\t_function\"\xb2\x01\n" +
+	"\t_function\"\xf3\x03\n" +
 	"\x1aListPackageVersionsRequest\x12\"\n" +
 	"\n" +
 	"package_id\x18\x01 \x01(\tH\x00R\tpackageId\x88\x01\x01\x12 \n" +
 	"\tpage_size\x18\x02 \x01(\rH\x01R\bpageSize\x88\x01\x01\x12\"\n" +
 	"\n" +
-	"page_token\x18\x03 \x01(\fH\x02R\tpageToken\x88\x01\x01B\r\n" +
+	"page_token\x18\x03 \x01(\fH\x02R\tpageToken\x88\x01\x01\x127\n" +
+	"\aoptions\x18\x05 \x01(\v2\x18.sui.rpc.v2.QueryOptionsH\x03R\aoptions\x88\x01\x01\x12(\n" +
+	"\rstart_version\x18\x06 \x01(\x04H\x04R\fstartVersion\x88\x01\x01\x12$\n" +
+	"\vend_version\x18\a \x01(\x04H\x05R\n" +
+	"endVersion\x88\x01\x01\x12.\n" +
+	"\x10start_checkpoint\x18\b \x01(\x04H\x06R\x0fstartCheckpoint\x88\x01\x01\x12*\n" +
+	"\x0eend_checkpoint\x18\t \x01(\x04H\aR\rendCheckpoint\x88\x01\x01B\r\n" +
 	"\v_package_idB\f\n" +
 	"\n" +
 	"_page_sizeB\r\n" +
-	"\v_page_token\"\x96\x01\n" +
+	"\v_page_tokenB\n" +
+	"\n" +
+	"\b_optionsB\x10\n" +
+	"\x0e_start_versionB\x0e\n" +
+	"\f_end_versionB\x13\n" +
+	"\x11_start_checkpointB\x11\n" +
+	"\x0f_end_checkpointJ\x04\b\x04\x10\x05\"\xcb\x01\n" +
 	"\x1bListPackageVersionsResponse\x126\n" +
 	"\bversions\x18\x01 \x03(\v2\x1a.sui.rpc.v2.PackageVersionR\bversions\x12+\n" +
-	"\x0fnext_page_token\x18\x02 \x01(\fH\x00R\rnextPageToken\x88\x01\x01B\x12\n" +
-	"\x10_next_page_token\"n\n" +
+	"\x0fnext_page_token\x18\x02 \x01(\fH\x00R\rnextPageToken\x88\x01\x01\x12+\n" +
+	"\x03end\x18\x03 \x01(\v2\x14.sui.rpc.v2.QueryEndH\x01R\x03end\x88\x01\x01B\x12\n" +
+	"\x10_next_page_tokenB\x06\n" +
+	"\x04_end\"W\n" +
+	"\x19ListSystemPackagesRequest\x12(\n" +
+	"\rat_checkpoint\x18\x01 \x01(\x04H\x00R\fatCheckpoint\x88\x01\x01B\x10\n" +
+	"\x0e_at_checkpoint\"a\n" +
+	"\x1aListSystemPackagesResponse\x12C\n" +
+	"\x0fsystem_packages\x18\x01 \x03(\v2\x1a.sui.rpc.v2.PackageVersionR\x0esystemPackages\"\x80\x02\n" +
 	"\x0ePackageVersion\x12\"\n" +
 	"\n" +
 	"package_id\x18\x01 \x01(\tH\x00R\tpackageId\x88\x01\x01\x12\x1d\n" +
-	"\aversion\x18\x02 \x01(\x04H\x01R\aversion\x88\x01\x01B\r\n" +
+	"\aversion\x18\x02 \x01(\x04H\x01R\aversion\x88\x01\x01\x12#\n" +
+	"\n" +
+	"checkpoint\x18\x03 \x01(\x04H\x02R\n" +
+	"checkpoint\x88\x01\x01\x12\x1b\n" +
+	"\x06cursor\x18\x04 \x01(\fH\x03R\x06cursor\x88\x01\x01\x12$\n" +
+	"\voriginal_id\x18\x05 \x01(\tH\x04R\n" +
+	"originalId\x88\x01\x01B\r\n" +
 	"\v_package_idB\n" +
 	"\n" +
-	"\b_version2\xe9\x02\n" +
+	"\b_versionB\r\n" +
+	"\v_checkpointB\t\n" +
+	"\a_cursorB\x0e\n" +
+	"\f_original_id2\xce\x03\n" +
 	"\x12MovePackageService\x12K\n" +
 	"\n" +
 	"GetPackage\x12\x1d.sui.rpc.v2.GetPackageRequest\x1a\x1e.sui.rpc.v2.GetPackageResponse\x12N\n" +
 	"\vGetDatatype\x12\x1e.sui.rpc.v2.GetDatatypeRequest\x1a\x1f.sui.rpc.v2.GetDatatypeResponse\x12N\n" +
 	"\vGetFunction\x12\x1e.sui.rpc.v2.GetFunctionRequest\x1a\x1f.sui.rpc.v2.GetFunctionResponse\x12f\n" +
-	"\x13ListPackageVersions\x12&.sui.rpc.v2.ListPackageVersionsRequest\x1a'.sui.rpc.v2.ListPackageVersionsResponseB\xa3\x01\n" +
+	"\x13ListPackageVersions\x12&.sui.rpc.v2.ListPackageVersionsRequest\x1a'.sui.rpc.v2.ListPackageVersionsResponse\x12c\n" +
+	"\x12ListSystemPackages\x12%.sui.rpc.v2.ListSystemPackagesRequest\x1a&.sui.rpc.v2.ListSystemPackagesResponseB\xa3\x01\n" +
 	"\x0ecom.sui.rpc.v2B\x17MovePackageServiceProtoP\x01Z.github.com/sentioxyz/sui-apis/sui/rpc/v2;rpcv2\xa2\x02\x03SRX\xaa\x02\n" +
 	"Sui.Rpc.V2\xca\x02\n" +
 	"Sui\\Rpc\\V2\xe2\x02\x16Sui\\Rpc\\V2\\GPBMetadata\xea\x02\fSui::Rpc::V2b\x06proto3"
@@ -658,7 +1007,7 @@ func file_sui_rpc_v2_move_package_service_proto_rawDescGZIP() []byte {
 	return file_sui_rpc_v2_move_package_service_proto_rawDescData
 }
 
-var file_sui_rpc_v2_move_package_service_proto_msgTypes = make([]protoimpl.MessageInfo, 9)
+var file_sui_rpc_v2_move_package_service_proto_msgTypes = make([]protoimpl.MessageInfo, 11)
 var file_sui_rpc_v2_move_package_service_proto_goTypes = []any{
 	(*GetPackageRequest)(nil),           // 0: sui.rpc.v2.GetPackageRequest
 	(*GetPackageResponse)(nil),          // 1: sui.rpc.v2.GetPackageResponse
@@ -668,29 +1017,38 @@ var file_sui_rpc_v2_move_package_service_proto_goTypes = []any{
 	(*GetFunctionResponse)(nil),         // 5: sui.rpc.v2.GetFunctionResponse
 	(*ListPackageVersionsRequest)(nil),  // 6: sui.rpc.v2.ListPackageVersionsRequest
 	(*ListPackageVersionsResponse)(nil), // 7: sui.rpc.v2.ListPackageVersionsResponse
-	(*PackageVersion)(nil),              // 8: sui.rpc.v2.PackageVersion
-	(*Package)(nil),                     // 9: sui.rpc.v2.Package
-	(*DatatypeDescriptor)(nil),          // 10: sui.rpc.v2.DatatypeDescriptor
-	(*FunctionDescriptor)(nil),          // 11: sui.rpc.v2.FunctionDescriptor
+	(*ListSystemPackagesRequest)(nil),   // 8: sui.rpc.v2.ListSystemPackagesRequest
+	(*ListSystemPackagesResponse)(nil),  // 9: sui.rpc.v2.ListSystemPackagesResponse
+	(*PackageVersion)(nil),              // 10: sui.rpc.v2.PackageVersion
+	(*Package)(nil),                     // 11: sui.rpc.v2.Package
+	(*DatatypeDescriptor)(nil),          // 12: sui.rpc.v2.DatatypeDescriptor
+	(*FunctionDescriptor)(nil),          // 13: sui.rpc.v2.FunctionDescriptor
+	(*QueryOptions)(nil),                // 14: sui.rpc.v2.QueryOptions
+	(*QueryEnd)(nil),                    // 15: sui.rpc.v2.QueryEnd
 }
 var file_sui_rpc_v2_move_package_service_proto_depIdxs = []int32{
-	9,  // 0: sui.rpc.v2.GetPackageResponse.package:type_name -> sui.rpc.v2.Package
-	10, // 1: sui.rpc.v2.GetDatatypeResponse.datatype:type_name -> sui.rpc.v2.DatatypeDescriptor
-	11, // 2: sui.rpc.v2.GetFunctionResponse.function:type_name -> sui.rpc.v2.FunctionDescriptor
-	8,  // 3: sui.rpc.v2.ListPackageVersionsResponse.versions:type_name -> sui.rpc.v2.PackageVersion
-	0,  // 4: sui.rpc.v2.MovePackageService.GetPackage:input_type -> sui.rpc.v2.GetPackageRequest
-	2,  // 5: sui.rpc.v2.MovePackageService.GetDatatype:input_type -> sui.rpc.v2.GetDatatypeRequest
-	4,  // 6: sui.rpc.v2.MovePackageService.GetFunction:input_type -> sui.rpc.v2.GetFunctionRequest
-	6,  // 7: sui.rpc.v2.MovePackageService.ListPackageVersions:input_type -> sui.rpc.v2.ListPackageVersionsRequest
-	1,  // 8: sui.rpc.v2.MovePackageService.GetPackage:output_type -> sui.rpc.v2.GetPackageResponse
-	3,  // 9: sui.rpc.v2.MovePackageService.GetDatatype:output_type -> sui.rpc.v2.GetDatatypeResponse
-	5,  // 10: sui.rpc.v2.MovePackageService.GetFunction:output_type -> sui.rpc.v2.GetFunctionResponse
-	7,  // 11: sui.rpc.v2.MovePackageService.ListPackageVersions:output_type -> sui.rpc.v2.ListPackageVersionsResponse
-	8,  // [8:12] is the sub-list for method output_type
-	4,  // [4:8] is the sub-list for method input_type
-	4,  // [4:4] is the sub-list for extension type_name
-	4,  // [4:4] is the sub-list for extension extendee
-	0,  // [0:4] is the sub-list for field type_name
+	11, // 0: sui.rpc.v2.GetPackageResponse.package:type_name -> sui.rpc.v2.Package
+	12, // 1: sui.rpc.v2.GetDatatypeResponse.datatype:type_name -> sui.rpc.v2.DatatypeDescriptor
+	13, // 2: sui.rpc.v2.GetFunctionResponse.function:type_name -> sui.rpc.v2.FunctionDescriptor
+	14, // 3: sui.rpc.v2.ListPackageVersionsRequest.options:type_name -> sui.rpc.v2.QueryOptions
+	10, // 4: sui.rpc.v2.ListPackageVersionsResponse.versions:type_name -> sui.rpc.v2.PackageVersion
+	15, // 5: sui.rpc.v2.ListPackageVersionsResponse.end:type_name -> sui.rpc.v2.QueryEnd
+	10, // 6: sui.rpc.v2.ListSystemPackagesResponse.system_packages:type_name -> sui.rpc.v2.PackageVersion
+	0,  // 7: sui.rpc.v2.MovePackageService.GetPackage:input_type -> sui.rpc.v2.GetPackageRequest
+	2,  // 8: sui.rpc.v2.MovePackageService.GetDatatype:input_type -> sui.rpc.v2.GetDatatypeRequest
+	4,  // 9: sui.rpc.v2.MovePackageService.GetFunction:input_type -> sui.rpc.v2.GetFunctionRequest
+	6,  // 10: sui.rpc.v2.MovePackageService.ListPackageVersions:input_type -> sui.rpc.v2.ListPackageVersionsRequest
+	8,  // 11: sui.rpc.v2.MovePackageService.ListSystemPackages:input_type -> sui.rpc.v2.ListSystemPackagesRequest
+	1,  // 12: sui.rpc.v2.MovePackageService.GetPackage:output_type -> sui.rpc.v2.GetPackageResponse
+	3,  // 13: sui.rpc.v2.MovePackageService.GetDatatype:output_type -> sui.rpc.v2.GetDatatypeResponse
+	5,  // 14: sui.rpc.v2.MovePackageService.GetFunction:output_type -> sui.rpc.v2.GetFunctionResponse
+	7,  // 15: sui.rpc.v2.MovePackageService.ListPackageVersions:output_type -> sui.rpc.v2.ListPackageVersionsResponse
+	9,  // 16: sui.rpc.v2.MovePackageService.ListSystemPackages:output_type -> sui.rpc.v2.ListSystemPackagesResponse
+	12, // [12:17] is the sub-list for method output_type
+	7,  // [7:12] is the sub-list for method input_type
+	7,  // [7:7] is the sub-list for extension type_name
+	7,  // [7:7] is the sub-list for extension extendee
+	0,  // [0:7] is the sub-list for field type_name
 }
 
 func init() { file_sui_rpc_v2_move_package_service_proto_init() }
@@ -699,6 +1057,7 @@ func file_sui_rpc_v2_move_package_service_proto_init() {
 		return
 	}
 	file_sui_rpc_v2_move_package_proto_init()
+	file_sui_rpc_v2_query_options_proto_init()
 	file_sui_rpc_v2_move_package_service_proto_msgTypes[0].OneofWrappers = []any{
 		(*GetPackageRequest_Version)(nil),
 		(*GetPackageRequest_AtCheckpoint)(nil),
@@ -711,13 +1070,14 @@ func file_sui_rpc_v2_move_package_service_proto_init() {
 	file_sui_rpc_v2_move_package_service_proto_msgTypes[6].OneofWrappers = []any{}
 	file_sui_rpc_v2_move_package_service_proto_msgTypes[7].OneofWrappers = []any{}
 	file_sui_rpc_v2_move_package_service_proto_msgTypes[8].OneofWrappers = []any{}
+	file_sui_rpc_v2_move_package_service_proto_msgTypes[10].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_sui_rpc_v2_move_package_service_proto_rawDesc), len(file_sui_rpc_v2_move_package_service_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   9,
+			NumMessages:   11,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

@@ -31,18 +31,57 @@ type Epoch struct {
 	// The committee governing this epoch.
 	Committee *ValidatorCommittee `protobuf:"bytes,2,opt,name=committee,proto3,oneof" json:"committee,omitempty"`
 	// Snapshot of Sui's SystemState (`0x3::sui_system::SystemState`) at the
-	// beginning of the epoch, for past epochs, or the current state for the
-	// current epoch.
-	SystemState     *SystemState         `protobuf:"bytes,3,opt,name=system_state,json=systemState,proto3,oneof" json:"system_state,omitempty"`
-	FirstCheckpoint *uint64              `protobuf:"varint,4,opt,name=first_checkpoint,json=firstCheckpoint,proto3,oneof" json:"first_checkpoint,omitempty"`
-	LastCheckpoint  *uint64              `protobuf:"varint,5,opt,name=last_checkpoint,json=lastCheckpoint,proto3,oneof" json:"last_checkpoint,omitempty"`
-	Start           *timestamp.Timestamp `protobuf:"bytes,6,opt,name=start,proto3,oneof" json:"start,omitempty"`
-	End             *timestamp.Timestamp `protobuf:"bytes,7,opt,name=end,proto3,oneof" json:"end,omitempty"`
+	// beginning of the epoch, except for the current epoch (see
+	// `GetEpochRequest.epoch`). For the current epoch, fullnodes return their
+	// live state; kv-rpc returns the state at the highest checkpoint it has
+	// indexed, or at the checkpoint before it when that is the epoch's last
+	// checkpoint, even though `last_checkpoint` is then set. kv-rpc instances
+	// that are not set up for reads at a checkpoint fail with `UNIMPLEMENTED`
+	// and reason `NOT_SERVED_HERE` when `read_mask` selects it for the current
+	// epoch.
+	//
+	// The state at an epoch's start, including the running epoch's, can be read
+	// with `GetObject` of `0x5` at `at_checkpoint` = `first_checkpoint` - 1
+	// (checkpoint 0 for epoch 0), and then its inner dynamic field at the same
+	// checkpoint.
+	SystemState *SystemState `protobuf:"bytes,3,opt,name=system_state,json=systemState,proto3,oneof" json:"system_state,omitempty"`
+	// The epoch's first checkpoint. For the running epoch, servers without RPC
+	// indexes leave it unset, and fullnodes leave it unset until their RPC
+	// index records the epoch's start, shortly after the epoch begins.
+	FirstCheckpoint *uint64 `protobuf:"varint,4,opt,name=first_checkpoint,json=firstCheckpoint,proto3,oneof" json:"first_checkpoint,omitempty"`
+	// The epoch's last checkpoint, unset while the epoch is running. Fullnodes
+	// set it as soon as their RPC index records the epoch's end; kv-rpc sets it
+	// only when the epoch ended at or before the highest checkpoint it has
+	// indexed.
+	LastCheckpoint *uint64              `protobuf:"varint,5,opt,name=last_checkpoint,json=lastCheckpoint,proto3,oneof" json:"last_checkpoint,omitempty"`
+	Start          *timestamp.Timestamp `protobuf:"bytes,6,opt,name=start,proto3,oneof" json:"start,omitempty"`
+	End            *timestamp.Timestamp `protobuf:"bytes,7,opt,name=end,proto3,oneof" json:"end,omitempty"`
 	// Reference gas price denominated in MIST
 	ReferenceGasPrice *uint64         `protobuf:"varint,8,opt,name=reference_gas_price,json=referenceGasPrice,proto3,oneof" json:"reference_gas_price,omitempty"`
 	ProtocolConfig    *ProtocolConfig `protobuf:"bytes,9,opt,name=protocol_config,json=protocolConfig,proto3,oneof" json:"protocol_config,omitempty"`
-	unknownFields     protoimpl.UnknownFields
-	sizeCache         protoimpl.SizeCache
+	// Sequence number of the first transaction in this epoch (inclusive). Unset
+	// for the running epoch in the same cases as `first_checkpoint`.
+	TransactionStartInclusive *uint64 `protobuf:"varint,10,opt,name=transaction_start_inclusive,json=transactionStartInclusive,proto3,oneof" json:"transaction_start_inclusive,omitempty"`
+	// One past the sequence number of the epoch's last transaction (exclusive):
+	// the `total_network_transactions` of `last_checkpoint`. Set only when
+	// `last_checkpoint` is.
+	TransactionEndExclusive *uint64 `protobuf:"varint,11,opt,name=transaction_end_exclusive,json=transactionEndExclusive,proto3,oneof" json:"transaction_end_exclusive,omitempty"`
+	// Whether the epoch ended in safe mode: `advance_epoch` failed and
+	// `advance_epoch_safe_mode` ran instead, so no `SystemEpochInfoEvent` was
+	// emitted and `system_epoch_info` is unset. Set only when `last_checkpoint`
+	// is.
+	EndedInSafeMode *bool `protobuf:"varint,12,opt,name=ended_in_safe_mode,json=endedInSafeMode,proto3,oneof" json:"ended_in_safe_mode,omitempty"`
+	// Totals from the `0x3::sui_system_state_inner::SystemEpochInfoEvent`
+	// emitted when this epoch ended. Set only when `last_checkpoint` is, and
+	// unset if the epoch ended in safe mode.
+	SystemEpochInfo *SystemEpochInfo `protobuf:"bytes,13,opt,name=system_epoch_info,json=systemEpochInfo,proto3,oneof" json:"system_epoch_info,omitempty"`
+	// Commitments to epoch-specific state (the live object set), from the
+	// `EndOfEpochData` of `last_checkpoint`. Empty while `last_checkpoint` is
+	// unset, and for epochs that ended before the protocol added epoch
+	// commitments.
+	EpochCommitments []*CheckpointCommitment `protobuf:"bytes,14,rep,name=epoch_commitments,json=epochCommitments,proto3" json:"epoch_commitments,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
 }
 
 func (x *Epoch) Reset() {
@@ -138,12 +177,170 @@ func (x *Epoch) GetProtocolConfig() *ProtocolConfig {
 	return nil
 }
 
+func (x *Epoch) GetTransactionStartInclusive() uint64 {
+	if x != nil && x.TransactionStartInclusive != nil {
+		return *x.TransactionStartInclusive
+	}
+	return 0
+}
+
+func (x *Epoch) GetTransactionEndExclusive() uint64 {
+	if x != nil && x.TransactionEndExclusive != nil {
+		return *x.TransactionEndExclusive
+	}
+	return 0
+}
+
+func (x *Epoch) GetEndedInSafeMode() bool {
+	if x != nil && x.EndedInSafeMode != nil {
+		return *x.EndedInSafeMode
+	}
+	return false
+}
+
+func (x *Epoch) GetSystemEpochInfo() *SystemEpochInfo {
+	if x != nil {
+		return x.SystemEpochInfo
+	}
+	return nil
+}
+
+func (x *Epoch) GetEpochCommitments() []*CheckpointCommitment {
+	if x != nil {
+		return x.EpochCommitments
+	}
+	return nil
+}
+
+// Totals reported by `SystemEpochInfoEvent` at the end of an epoch. Amounts
+// are denominated in MIST.
+type SystemEpochInfo struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Total stake of the validator set for the next epoch.
+	TotalStake *uint64 `protobuf:"varint,1,opt,name=total_stake,json=totalStake,proto3,oneof" json:"total_stake,omitempty"`
+	// Portion of the epoch's computation rewards reinvested into the storage
+	// fund.
+	StorageFundReinvestment *uint64 `protobuf:"varint,2,opt,name=storage_fund_reinvestment,json=storageFundReinvestment,proto3,oneof" json:"storage_fund_reinvestment,omitempty"`
+	// Storage fees charged during the epoch, plus those deferred from any
+	// preceding epochs that ended in safe mode.
+	StorageCharge *uint64 `protobuf:"varint,3,opt,name=storage_charge,json=storageCharge,proto3,oneof" json:"storage_charge,omitempty"`
+	// Storage rebates paid out during the epoch, plus those deferred from any
+	// preceding epochs that ended in safe mode.
+	StorageRebate *uint64 `protobuf:"varint,4,opt,name=storage_rebate,json=storageRebate,proto3,oneof" json:"storage_rebate,omitempty"`
+	// Balance of the storage fund after the epoch change.
+	StorageFundBalance *uint64 `protobuf:"varint,5,opt,name=storage_fund_balance,json=storageFundBalance,proto3,oneof" json:"storage_fund_balance,omitempty"`
+	// Stake subsidy paid out at the end of the epoch.
+	StakeSubsidyAmount *uint64 `protobuf:"varint,6,opt,name=stake_subsidy_amount,json=stakeSubsidyAmount,proto3,oneof" json:"stake_subsidy_amount,omitempty"`
+	// Computation gas fees collected during the epoch, plus those deferred from
+	// any preceding epochs that ended in safe mode.
+	TotalGasFees *uint64 `protobuf:"varint,7,opt,name=total_gas_fees,json=totalGasFees,proto3,oneof" json:"total_gas_fees,omitempty"`
+	// Stake rewards distributed to validators and their stakers.
+	TotalStakeRewardsDistributed *uint64 `protobuf:"varint,8,opt,name=total_stake_rewards_distributed,json=totalStakeRewardsDistributed,proto3,oneof" json:"total_stake_rewards_distributed,omitempty"`
+	// Rewards left over after distribution, added to the storage fund.
+	LeftoverStorageFundInflow *uint64 `protobuf:"varint,9,opt,name=leftover_storage_fund_inflow,json=leftoverStorageFundInflow,proto3,oneof" json:"leftover_storage_fund_inflow,omitempty"`
+	unknownFields             protoimpl.UnknownFields
+	sizeCache                 protoimpl.SizeCache
+}
+
+func (x *SystemEpochInfo) Reset() {
+	*x = SystemEpochInfo{}
+	mi := &file_sui_rpc_v2_epoch_proto_msgTypes[1]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SystemEpochInfo) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SystemEpochInfo) ProtoMessage() {}
+
+func (x *SystemEpochInfo) ProtoReflect() protoreflect.Message {
+	mi := &file_sui_rpc_v2_epoch_proto_msgTypes[1]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SystemEpochInfo.ProtoReflect.Descriptor instead.
+func (*SystemEpochInfo) Descriptor() ([]byte, []int) {
+	return file_sui_rpc_v2_epoch_proto_rawDescGZIP(), []int{1}
+}
+
+func (x *SystemEpochInfo) GetTotalStake() uint64 {
+	if x != nil && x.TotalStake != nil {
+		return *x.TotalStake
+	}
+	return 0
+}
+
+func (x *SystemEpochInfo) GetStorageFundReinvestment() uint64 {
+	if x != nil && x.StorageFundReinvestment != nil {
+		return *x.StorageFundReinvestment
+	}
+	return 0
+}
+
+func (x *SystemEpochInfo) GetStorageCharge() uint64 {
+	if x != nil && x.StorageCharge != nil {
+		return *x.StorageCharge
+	}
+	return 0
+}
+
+func (x *SystemEpochInfo) GetStorageRebate() uint64 {
+	if x != nil && x.StorageRebate != nil {
+		return *x.StorageRebate
+	}
+	return 0
+}
+
+func (x *SystemEpochInfo) GetStorageFundBalance() uint64 {
+	if x != nil && x.StorageFundBalance != nil {
+		return *x.StorageFundBalance
+	}
+	return 0
+}
+
+func (x *SystemEpochInfo) GetStakeSubsidyAmount() uint64 {
+	if x != nil && x.StakeSubsidyAmount != nil {
+		return *x.StakeSubsidyAmount
+	}
+	return 0
+}
+
+func (x *SystemEpochInfo) GetTotalGasFees() uint64 {
+	if x != nil && x.TotalGasFees != nil {
+		return *x.TotalGasFees
+	}
+	return 0
+}
+
+func (x *SystemEpochInfo) GetTotalStakeRewardsDistributed() uint64 {
+	if x != nil && x.TotalStakeRewardsDistributed != nil {
+		return *x.TotalStakeRewardsDistributed
+	}
+	return 0
+}
+
+func (x *SystemEpochInfo) GetLeftoverStorageFundInflow() uint64 {
+	if x != nil && x.LeftoverStorageFundInflow != nil {
+		return *x.LeftoverStorageFundInflow
+	}
+	return 0
+}
+
 var File_sui_rpc_v2_epoch_proto protoreflect.FileDescriptor
 
 const file_sui_rpc_v2_epoch_proto_rawDesc = "" +
 	"\n" +
 	"\x16sui/rpc/v2/epoch.proto\x12\n" +
-	"sui.rpc.v2\x1a\x1fgoogle/protobuf/timestamp.proto\x1a sui/rpc/v2/protocol_config.proto\x1a\x1asui/rpc/v2/signature.proto\x1a\x1dsui/rpc/v2/system_state.proto\"\xfd\x04\n" +
+	"sui.rpc.v2\x1a\x1fgoogle/protobuf/timestamp.proto\x1a#sui/rpc/v2/checkpoint_summary.proto\x1a sui/rpc/v2/protocol_config.proto\x1a\x1asui/rpc/v2/signature.proto\x1a\x1dsui/rpc/v2/system_state.proto\"\xbd\b\n" +
 	"\x05Epoch\x12\x19\n" +
 	"\x05epoch\x18\x01 \x01(\x04H\x00R\x05epoch\x88\x01\x01\x12A\n" +
 	"\tcommittee\x18\x02 \x01(\v2\x1e.sui.rpc.v2.ValidatorCommitteeH\x01R\tcommittee\x88\x01\x01\x12?\n" +
@@ -153,7 +350,14 @@ const file_sui_rpc_v2_epoch_proto_rawDesc = "" +
 	"\x05start\x18\x06 \x01(\v2\x1a.google.protobuf.TimestampH\x05R\x05start\x88\x01\x01\x121\n" +
 	"\x03end\x18\a \x01(\v2\x1a.google.protobuf.TimestampH\x06R\x03end\x88\x01\x01\x123\n" +
 	"\x13reference_gas_price\x18\b \x01(\x04H\aR\x11referenceGasPrice\x88\x01\x01\x12H\n" +
-	"\x0fprotocol_config\x18\t \x01(\v2\x1a.sui.rpc.v2.ProtocolConfigH\bR\x0eprotocolConfig\x88\x01\x01B\b\n" +
+	"\x0fprotocol_config\x18\t \x01(\v2\x1a.sui.rpc.v2.ProtocolConfigH\bR\x0eprotocolConfig\x88\x01\x01\x12C\n" +
+	"\x1btransaction_start_inclusive\x18\n" +
+	" \x01(\x04H\tR\x19transactionStartInclusive\x88\x01\x01\x12?\n" +
+	"\x19transaction_end_exclusive\x18\v \x01(\x04H\n" +
+	"R\x17transactionEndExclusive\x88\x01\x01\x120\n" +
+	"\x12ended_in_safe_mode\x18\f \x01(\bH\vR\x0fendedInSafeMode\x88\x01\x01\x12L\n" +
+	"\x11system_epoch_info\x18\r \x01(\v2\x1b.sui.rpc.v2.SystemEpochInfoH\fR\x0fsystemEpochInfo\x88\x01\x01\x12M\n" +
+	"\x11epoch_commitments\x18\x0e \x03(\v2 .sui.rpc.v2.CheckpointCommitmentR\x10epochCommitmentsB\b\n" +
 	"\x06_epochB\f\n" +
 	"\n" +
 	"_committeeB\x0f\n" +
@@ -163,7 +367,31 @@ const file_sui_rpc_v2_epoch_proto_rawDesc = "" +
 	"\x06_startB\x06\n" +
 	"\x04_endB\x16\n" +
 	"\x14_reference_gas_priceB\x12\n" +
-	"\x10_protocol_configB\x96\x01\n" +
+	"\x10_protocol_configB\x1e\n" +
+	"\x1c_transaction_start_inclusiveB\x1c\n" +
+	"\x1a_transaction_end_exclusiveB\x15\n" +
+	"\x13_ended_in_safe_modeB\x14\n" +
+	"\x12_system_epoch_info\"\xd9\x05\n" +
+	"\x0fSystemEpochInfo\x12$\n" +
+	"\vtotal_stake\x18\x01 \x01(\x04H\x00R\n" +
+	"totalStake\x88\x01\x01\x12?\n" +
+	"\x19storage_fund_reinvestment\x18\x02 \x01(\x04H\x01R\x17storageFundReinvestment\x88\x01\x01\x12*\n" +
+	"\x0estorage_charge\x18\x03 \x01(\x04H\x02R\rstorageCharge\x88\x01\x01\x12*\n" +
+	"\x0estorage_rebate\x18\x04 \x01(\x04H\x03R\rstorageRebate\x88\x01\x01\x125\n" +
+	"\x14storage_fund_balance\x18\x05 \x01(\x04H\x04R\x12storageFundBalance\x88\x01\x01\x125\n" +
+	"\x14stake_subsidy_amount\x18\x06 \x01(\x04H\x05R\x12stakeSubsidyAmount\x88\x01\x01\x12)\n" +
+	"\x0etotal_gas_fees\x18\a \x01(\x04H\x06R\ftotalGasFees\x88\x01\x01\x12J\n" +
+	"\x1ftotal_stake_rewards_distributed\x18\b \x01(\x04H\aR\x1ctotalStakeRewardsDistributed\x88\x01\x01\x12D\n" +
+	"\x1cleftover_storage_fund_inflow\x18\t \x01(\x04H\bR\x19leftoverStorageFundInflow\x88\x01\x01B\x0e\n" +
+	"\f_total_stakeB\x1c\n" +
+	"\x1a_storage_fund_reinvestmentB\x11\n" +
+	"\x0f_storage_chargeB\x11\n" +
+	"\x0f_storage_rebateB\x17\n" +
+	"\x15_storage_fund_balanceB\x17\n" +
+	"\x15_stake_subsidy_amountB\x11\n" +
+	"\x0f_total_gas_feesB\"\n" +
+	" _total_stake_rewards_distributedB\x1f\n" +
+	"\x1d_leftover_storage_fund_inflowB\x96\x01\n" +
 	"\x0ecom.sui.rpc.v2B\n" +
 	"EpochProtoP\x01Z.github.com/sentioxyz/sui-apis/sui/rpc/v2;rpcv2\xa2\x02\x03SRX\xaa\x02\n" +
 	"Sui.Rpc.V2\xca\x02\n" +
@@ -181,25 +409,29 @@ func file_sui_rpc_v2_epoch_proto_rawDescGZIP() []byte {
 	return file_sui_rpc_v2_epoch_proto_rawDescData
 }
 
-var file_sui_rpc_v2_epoch_proto_msgTypes = make([]protoimpl.MessageInfo, 1)
+var file_sui_rpc_v2_epoch_proto_msgTypes = make([]protoimpl.MessageInfo, 2)
 var file_sui_rpc_v2_epoch_proto_goTypes = []any{
-	(*Epoch)(nil),               // 0: sui.rpc.v2.Epoch
-	(*ValidatorCommittee)(nil),  // 1: sui.rpc.v2.ValidatorCommittee
-	(*SystemState)(nil),         // 2: sui.rpc.v2.SystemState
-	(*timestamp.Timestamp)(nil), // 3: google.protobuf.Timestamp
-	(*ProtocolConfig)(nil),      // 4: sui.rpc.v2.ProtocolConfig
+	(*Epoch)(nil),                // 0: sui.rpc.v2.Epoch
+	(*SystemEpochInfo)(nil),      // 1: sui.rpc.v2.SystemEpochInfo
+	(*ValidatorCommittee)(nil),   // 2: sui.rpc.v2.ValidatorCommittee
+	(*SystemState)(nil),          // 3: sui.rpc.v2.SystemState
+	(*timestamp.Timestamp)(nil),  // 4: google.protobuf.Timestamp
+	(*ProtocolConfig)(nil),       // 5: sui.rpc.v2.ProtocolConfig
+	(*CheckpointCommitment)(nil), // 6: sui.rpc.v2.CheckpointCommitment
 }
 var file_sui_rpc_v2_epoch_proto_depIdxs = []int32{
-	1, // 0: sui.rpc.v2.Epoch.committee:type_name -> sui.rpc.v2.ValidatorCommittee
-	2, // 1: sui.rpc.v2.Epoch.system_state:type_name -> sui.rpc.v2.SystemState
-	3, // 2: sui.rpc.v2.Epoch.start:type_name -> google.protobuf.Timestamp
-	3, // 3: sui.rpc.v2.Epoch.end:type_name -> google.protobuf.Timestamp
-	4, // 4: sui.rpc.v2.Epoch.protocol_config:type_name -> sui.rpc.v2.ProtocolConfig
-	5, // [5:5] is the sub-list for method output_type
-	5, // [5:5] is the sub-list for method input_type
-	5, // [5:5] is the sub-list for extension type_name
-	5, // [5:5] is the sub-list for extension extendee
-	0, // [0:5] is the sub-list for field type_name
+	2, // 0: sui.rpc.v2.Epoch.committee:type_name -> sui.rpc.v2.ValidatorCommittee
+	3, // 1: sui.rpc.v2.Epoch.system_state:type_name -> sui.rpc.v2.SystemState
+	4, // 2: sui.rpc.v2.Epoch.start:type_name -> google.protobuf.Timestamp
+	4, // 3: sui.rpc.v2.Epoch.end:type_name -> google.protobuf.Timestamp
+	5, // 4: sui.rpc.v2.Epoch.protocol_config:type_name -> sui.rpc.v2.ProtocolConfig
+	1, // 5: sui.rpc.v2.Epoch.system_epoch_info:type_name -> sui.rpc.v2.SystemEpochInfo
+	6, // 6: sui.rpc.v2.Epoch.epoch_commitments:type_name -> sui.rpc.v2.CheckpointCommitment
+	7, // [7:7] is the sub-list for method output_type
+	7, // [7:7] is the sub-list for method input_type
+	7, // [7:7] is the sub-list for extension type_name
+	7, // [7:7] is the sub-list for extension extendee
+	0, // [0:7] is the sub-list for field type_name
 }
 
 func init() { file_sui_rpc_v2_epoch_proto_init() }
@@ -207,17 +439,19 @@ func file_sui_rpc_v2_epoch_proto_init() {
 	if File_sui_rpc_v2_epoch_proto != nil {
 		return
 	}
+	file_sui_rpc_v2_checkpoint_summary_proto_init()
 	file_sui_rpc_v2_protocol_config_proto_init()
 	file_sui_rpc_v2_signature_proto_init()
 	file_sui_rpc_v2_system_state_proto_init()
 	file_sui_rpc_v2_epoch_proto_msgTypes[0].OneofWrappers = []any{}
+	file_sui_rpc_v2_epoch_proto_msgTypes[1].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_sui_rpc_v2_epoch_proto_rawDesc), len(file_sui_rpc_v2_epoch_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   1,
+			NumMessages:   2,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

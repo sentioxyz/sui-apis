@@ -127,6 +127,8 @@ const (
 	ExecutionError_INSUFFICIENT_FUNDS_FOR_WITHDRAW ExecutionError_ExecutionErrorKind = 41
 	// An input object with non-exclusive write mutability was modified
 	ExecutionError_NON_EXCLUSIVE_WRITE_INPUT_OBJECT_MODIFIED ExecutionError_ExecutionErrorKind = 42
+	// The consensus commit timestamp is after the transaction's max_timestamp.
+	ExecutionError_TRANSACTION_EXPIRED ExecutionError_ExecutionErrorKind = 43
 )
 
 // Enum value maps for ExecutionError_ExecutionErrorKind.
@@ -175,6 +177,7 @@ var (
 		40: "INVALID_LINKAGE",
 		41: "INSUFFICIENT_FUNDS_FOR_WITHDRAW",
 		42: "NON_EXCLUSIVE_WRITE_INPUT_OBJECT_MODIFIED",
+		43: "TRANSACTION_EXPIRED",
 	}
 	ExecutionError_ExecutionErrorKind_value = map[string]int32{
 		"EXECUTION_ERROR_KIND_UNKNOWN":                          0,
@@ -220,6 +223,7 @@ var (
 		"INVALID_LINKAGE":                                       40,
 		"INSUFFICIENT_FUNDS_FOR_WITHDRAW":                       41,
 		"NON_EXCLUSIVE_WRITE_INPUT_OBJECT_MODIFIED":             42,
+		"TRANSACTION_EXPIRED":                                   43,
 	}
 )
 
@@ -1465,7 +1469,7 @@ const file_sui_rpc_v2_execution_status_proto_rawDesc = "" +
 	"\x05error\x18\x02 \x01(\v2\x1a.sui.rpc.v2.ExecutionErrorH\x01R\x05error\x88\x01\x01B\n" +
 	"\n" +
 	"\b_successB\b\n" +
-	"\x06_error\"\x89\x11\n" +
+	"\x06_error\"\xa2\x11\n" +
 	"\x0eExecutionError\x12%\n" +
 	"\vdescription\x18\x01 \x01(\tH\x01R\vdescription\x88\x01\x01\x12\x1d\n" +
 	"\acommand\x18\x02 \x01(\x04H\x02R\acommand\x88\x01\x01\x12F\n" +
@@ -1481,7 +1485,7 @@ const file_sui_rpc_v2_execution_status_proto_rawDesc = "" +
 	"\tobject_id\x18\n" +
 	" \x01(\tH\x00R\bobjectId\x12P\n" +
 	"\x14coin_deny_list_error\x18\v \x01(\v2\x1d.sui.rpc.v2.CoinDenyListErrorH\x00R\x11coinDenyListError\x12K\n" +
-	"\x11congested_objects\x18\f \x01(\v2\x1c.sui.rpc.v2.CongestedObjectsH\x00R\x10congestedObjects\"\xd0\n" +
+	"\x11congested_objects\x18\f \x01(\v2\x1c.sui.rpc.v2.CongestedObjectsH\x00R\x10congestedObjects\"\xe9\n" +
 	"\n" +
 	"\x12ExecutionErrorKind\x12 \n" +
 	"\x1cEXECUTION_ERROR_KIND_UNKNOWN\x10\x00\x12\x14\n" +
@@ -1528,7 +1532,8 @@ const file_sui_rpc_v2_execution_status_proto_rawDesc = "" +
 	"\x16MOVE_RAW_VALUE_TOO_BIG\x10'\x12\x13\n" +
 	"\x0fINVALID_LINKAGE\x10(\x12#\n" +
 	"\x1fINSUFFICIENT_FUNDS_FOR_WITHDRAW\x10)\x12-\n" +
-	")NON_EXCLUSIVE_WRITE_INPUT_OBJECT_MODIFIED\x10*B\x0f\n" +
+	")NON_EXCLUSIVE_WRITE_INPUT_OBJECT_MODIFIED\x10*\x12\x17\n" +
+	"\x13TRANSACTION_EXPIRED\x10+B\x0f\n" +
 	"\rerror_detailsB\x0e\n" +
 	"\f_descriptionB\n" +
 	"\n" +
