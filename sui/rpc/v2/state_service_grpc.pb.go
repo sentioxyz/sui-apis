@@ -24,8 +24,10 @@ const _ = grpc.SupportPackageIsVersion9
 const (
 	StateService_ListDynamicFields_FullMethodName = "/sui.rpc.v2.StateService/ListDynamicFields"
 	StateService_ListOwnedObjects_FullMethodName  = "/sui.rpc.v2.StateService/ListOwnedObjects"
+	StateService_ListObjects_FullMethodName       = "/sui.rpc.v2.StateService/ListObjects"
 	StateService_GetCoinInfo_FullMethodName       = "/sui.rpc.v2.StateService/GetCoinInfo"
 	StateService_GetBalance_FullMethodName        = "/sui.rpc.v2.StateService/GetBalance"
+	StateService_BatchGetBalances_FullMethodName  = "/sui.rpc.v2.StateService/BatchGetBalances"
 	StateService_ListBalances_FullMethodName      = "/sui.rpc.v2.StateService/ListBalances"
 )
 
@@ -35,8 +37,10 @@ const (
 type StateServiceClient interface {
 	ListDynamicFields(ctx context.Context, in *ListDynamicFieldsRequest, opts ...grpc.CallOption) (*ListDynamicFieldsResponse, error)
 	ListOwnedObjects(ctx context.Context, in *ListOwnedObjectsRequest, opts ...grpc.CallOption) (*ListOwnedObjectsResponse, error)
+	ListObjects(ctx context.Context, in *ListObjectsRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[ListObjectsResponse], error)
 	GetCoinInfo(ctx context.Context, in *GetCoinInfoRequest, opts ...grpc.CallOption) (*GetCoinInfoResponse, error)
 	GetBalance(ctx context.Context, in *GetBalanceRequest, opts ...grpc.CallOption) (*GetBalanceResponse, error)
+	BatchGetBalances(ctx context.Context, in *BatchGetBalancesRequest, opts ...grpc.CallOption) (*BatchGetBalancesResponse, error)
 	ListBalances(ctx context.Context, in *ListBalancesRequest, opts ...grpc.CallOption) (*ListBalancesResponse, error)
 }
 
@@ -68,6 +72,25 @@ func (c *stateServiceClient) ListOwnedObjects(ctx context.Context, in *ListOwned
 	return out, nil
 }
 
+func (c *stateServiceClient) ListObjects(ctx context.Context, in *ListObjectsRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[ListObjectsResponse], error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	stream, err := c.cc.NewStream(ctx, &StateService_ServiceDesc.Streams[0], StateService_ListObjects_FullMethodName, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	x := &grpc.GenericClientStream[ListObjectsRequest, ListObjectsResponse]{ClientStream: stream}
+	if err := x.ClientStream.SendMsg(in); err != nil {
+		return nil, err
+	}
+	if err := x.ClientStream.CloseSend(); err != nil {
+		return nil, err
+	}
+	return x, nil
+}
+
+// This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
+type StateService_ListObjectsClient = grpc.ServerStreamingClient[ListObjectsResponse]
+
 func (c *stateServiceClient) GetCoinInfo(ctx context.Context, in *GetCoinInfoRequest, opts ...grpc.CallOption) (*GetCoinInfoResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(GetCoinInfoResponse)
@@ -82,6 +105,16 @@ func (c *stateServiceClient) GetBalance(ctx context.Context, in *GetBalanceReque
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(GetBalanceResponse)
 	err := c.cc.Invoke(ctx, StateService_GetBalance_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *stateServiceClient) BatchGetBalances(ctx context.Context, in *BatchGetBalancesRequest, opts ...grpc.CallOption) (*BatchGetBalancesResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(BatchGetBalancesResponse)
+	err := c.cc.Invoke(ctx, StateService_BatchGetBalances_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -104,8 +137,10 @@ func (c *stateServiceClient) ListBalances(ctx context.Context, in *ListBalancesR
 type StateServiceServer interface {
 	ListDynamicFields(context.Context, *ListDynamicFieldsRequest) (*ListDynamicFieldsResponse, error)
 	ListOwnedObjects(context.Context, *ListOwnedObjectsRequest) (*ListOwnedObjectsResponse, error)
+	ListObjects(*ListObjectsRequest, grpc.ServerStreamingServer[ListObjectsResponse]) error
 	GetCoinInfo(context.Context, *GetCoinInfoRequest) (*GetCoinInfoResponse, error)
 	GetBalance(context.Context, *GetBalanceRequest) (*GetBalanceResponse, error)
+	BatchGetBalances(context.Context, *BatchGetBalancesRequest) (*BatchGetBalancesResponse, error)
 	ListBalances(context.Context, *ListBalancesRequest) (*ListBalancesResponse, error)
 	mustEmbedUnimplementedStateServiceServer()
 }
@@ -123,11 +158,17 @@ func (UnimplementedStateServiceServer) ListDynamicFields(context.Context, *ListD
 func (UnimplementedStateServiceServer) ListOwnedObjects(context.Context, *ListOwnedObjectsRequest) (*ListOwnedObjectsResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method ListOwnedObjects not implemented")
 }
+func (UnimplementedStateServiceServer) ListObjects(*ListObjectsRequest, grpc.ServerStreamingServer[ListObjectsResponse]) error {
+	return status.Error(codes.Unimplemented, "method ListObjects not implemented")
+}
 func (UnimplementedStateServiceServer) GetCoinInfo(context.Context, *GetCoinInfoRequest) (*GetCoinInfoResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method GetCoinInfo not implemented")
 }
 func (UnimplementedStateServiceServer) GetBalance(context.Context, *GetBalanceRequest) (*GetBalanceResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method GetBalance not implemented")
+}
+func (UnimplementedStateServiceServer) BatchGetBalances(context.Context, *BatchGetBalancesRequest) (*BatchGetBalancesResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method BatchGetBalances not implemented")
 }
 func (UnimplementedStateServiceServer) ListBalances(context.Context, *ListBalancesRequest) (*ListBalancesResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method ListBalances not implemented")
@@ -189,6 +230,17 @@ func _StateService_ListOwnedObjects_Handler(srv interface{}, ctx context.Context
 	return interceptor(ctx, in, info, handler)
 }
 
+func _StateService_ListObjects_Handler(srv interface{}, stream grpc.ServerStream) error {
+	m := new(ListObjectsRequest)
+	if err := stream.RecvMsg(m); err != nil {
+		return err
+	}
+	return srv.(StateServiceServer).ListObjects(m, &grpc.GenericServerStream[ListObjectsRequest, ListObjectsResponse]{ServerStream: stream})
+}
+
+// This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
+type StateService_ListObjectsServer = grpc.ServerStreamingServer[ListObjectsResponse]
+
 func _StateService_GetCoinInfo_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(GetCoinInfoRequest)
 	if err := dec(in); err != nil {
@@ -221,6 +273,24 @@ func _StateService_GetBalance_Handler(srv interface{}, ctx context.Context, dec 
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
 		return srv.(StateServiceServer).GetBalance(ctx, req.(*GetBalanceRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _StateService_BatchGetBalances_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(BatchGetBalancesRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(StateServiceServer).BatchGetBalances(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: StateService_BatchGetBalances_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(StateServiceServer).BatchGetBalances(ctx, req.(*BatchGetBalancesRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -267,10 +337,20 @@ var StateService_ServiceDesc = grpc.ServiceDesc{
 			Handler:    _StateService_GetBalance_Handler,
 		},
 		{
+			MethodName: "BatchGetBalances",
+			Handler:    _StateService_BatchGetBalances_Handler,
+		},
+		{
 			MethodName: "ListBalances",
 			Handler:    _StateService_ListBalances_Handler,
 		},
 	},
-	Streams:  []grpc.StreamDesc{},
+	Streams: []grpc.StreamDesc{
+		{
+			StreamName:    "ListObjects",
+			Handler:       _StateService_ListObjects_Handler,
+			ServerStreams: true,
+		},
+	},
 	Metadata: "sui/rpc/v2/state_service.proto",
 }

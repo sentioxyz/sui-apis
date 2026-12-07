@@ -1286,7 +1286,7 @@ var File_sui_rpc_v2_signature_proto protoreflect.FileDescriptor
 const file_sui_rpc_v2_signature_proto_rawDesc = "" +
 	"\n" +
 	"\x1asui/rpc/v2/signature.proto\x12\n" +
-	"sui.rpc.v2\x1a\x14sui/rpc/v2/bcs.proto\x1a\x14sui/rpc/v2/jwk.proto\x1a!sui/rpc/v2/signature_scheme.proto\"\x8b\x03\n" +
+	"sui.rpc.v2\x1a\x14sui/rpc/v2/bcs.proto\x1a\x14sui/rpc/v2/jwk.proto\x1a!sui/rpc/v2/signature_scheme.proto\"\x9d\x03\n" +
 	"\rUserSignature\x12&\n" +
 	"\x03bcs\x18\x01 \x01(\v2\x0f.sui.rpc.v2.BcsH\x01R\x03bcs\x88\x01\x01\x128\n" +
 	"\x06scheme\x18\x02 \x01(\x0e2\x1b.sui.rpc.v2.SignatureSchemeH\x02R\x06scheme\x88\x01\x01\x125\n" +
@@ -1296,7 +1296,8 @@ const file_sui_rpc_v2_signature_proto_rawDesc = "" +
 	"\apasskey\x18\x06 \x01(\v2 .sui.rpc.v2.PasskeyAuthenticatorH\x00R\apasskeyB\v\n" +
 	"\tsignatureB\x06\n" +
 	"\x04_bcsB\t\n" +
-	"\a_scheme\"\xba\x01\n" +
+	"\a_schemeJ\x04\b\a\x10\bR\n" +
+	"zklogin_v2\"\xba\x01\n" +
 	"\x0fSimpleSignature\x128\n" +
 	"\x06scheme\x18\x01 \x01(\x0e2\x1b.sui.rpc.v2.SignatureSchemeH\x00R\x06scheme\x88\x01\x01\x12!\n" +
 	"\tsignature\x18\x02 \x01(\fH\x01R\tsignature\x88\x01\x01\x12\"\n" +
@@ -1341,7 +1342,7 @@ const file_sui_rpc_v2_signature_proto_rawDesc = "" +
 	"\a_bitmapB\x10\n" +
 	"\x0e_legacy_bitmapB\f\n" +
 	"\n" +
-	"_committee\"\xa9\x02\n" +
+	"_committee\"\xbb\x02\n" +
 	"\x17MultisigMemberSignature\x128\n" +
 	"\x06scheme\x18\x01 \x01(\x0e2\x1b.sui.rpc.v2.SignatureSchemeH\x00R\x06scheme\x88\x01\x01\x12!\n" +
 	"\tsignature\x18\x02 \x01(\fH\x01R\tsignature\x88\x01\x01\x12?\n" +
@@ -1353,7 +1354,8 @@ const file_sui_rpc_v2_signature_proto_rawDesc = "" +
 	"\n" +
 	"\b_zkloginB\n" +
 	"\n" +
-	"\b_passkey\"\xfe\x02\n" +
+	"\b_passkeyJ\x04\b\x05\x10\x06R\n" +
+	"zklogin_v2\"\xfe\x02\n" +
 	"\x14ZkLoginAuthenticator\x126\n" +
 	"\x06inputs\x18\x01 \x01(\v2\x19.sui.rpc.v2.ZkLoginInputsH\x00R\x06inputs\x88\x01\x01\x12 \n" +
 	"\tmax_epoch\x18\x02 \x01(\x04H\x01R\bmaxEpoch\x88\x01\x01\x12>\n" +

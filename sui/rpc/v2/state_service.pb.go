@@ -238,7 +238,7 @@ func (x DynamicField_DynamicFieldKind) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use DynamicField_DynamicFieldKind.Descriptor instead.
 func (DynamicField_DynamicFieldKind) EnumDescriptor() ([]byte, []int) {
-	return file_sui_rpc_v2_state_service_proto_rawDescGZIP(), []int{12, 0}
+	return file_sui_rpc_v2_state_service_proto_rawDescGZIP(), []int{14, 0}
 }
 
 // Request message for `NodeService.GetCoinInfo`.
@@ -642,7 +642,26 @@ type GetBalanceRequest struct {
 	// Required. The owner's Sui address.
 	Owner *string `protobuf:"bytes,1,opt,name=owner,proto3,oneof" json:"owner,omitempty"`
 	// Required. The type names for the coin (e.g., 0x2::sui::SUI).
-	CoinType      *string `protobuf:"bytes,2,opt,name=coin_type,json=coinType,proto3,oneof" json:"coin_type,omitempty"`
+	CoinType *string `protobuf:"bytes,2,opt,name=coin_type,json=coinType,proto3,oneof" json:"coin_type,omitempty"`
+	// Optional. Read the balance at the end of this checkpoint, within the
+	// checkpoints the server retains for state reads. When unset, reads current
+	// state.
+	//
+	// Refusals:
+	//   - Below the server's retained checkpoint range for state reads:
+	//     `OUT_OF_RANGE` with reason `BELOW_EARLIEST_AVAILABLE`.
+	//   - Within the retained checkpoint range, but not yet servable on this
+	//     replica (for example while refilling after a restart): `UNAVAILABLE`
+	//     with reason `NOT_READY` (`cause`: `"checkpoint_unavailable"`); retry,
+	//     preferably on another replica.
+	//   - Above the highest checkpoint the server can serve for state reads:
+	//     `OUT_OF_RANGE` with reason `ABOVE_LATEST_AVAILABLE` (`bound`:
+	//     `"at_checkpoint"`).
+	//   - Server not set up for checkpoint-pinned state reads: `UNIMPLEMENTED`
+	//     with reason `NOT_SERVED_HERE`.
+	//   - Before the server's state indexes have any checkpoint ready:
+	//     `UNAVAILABLE` with reason `NOT_READY` (`cause`: `"index_empty"`).
+	AtCheckpoint  *uint64 `protobuf:"varint,3,opt,name=at_checkpoint,json=atCheckpoint,proto3,oneof" json:"at_checkpoint,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -689,6 +708,13 @@ func (x *GetBalanceRequest) GetCoinType() string {
 		return *x.CoinType
 	}
 	return ""
+}
+
+func (x *GetBalanceRequest) GetAtCheckpoint() uint64 {
+	if x != nil && x.AtCheckpoint != nil {
+		return *x.AtCheckpoint
+	}
+	return 0
 }
 
 // Response message for `LiveDataService.GetBalance`.
@@ -738,6 +764,106 @@ func (x *GetBalanceResponse) GetBalance() *Balance {
 	return nil
 }
 
+// Request message for `StateService.BatchGetBalances`.
+type BatchGetBalancesRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The balance requests to look up. Each request carries its own
+	// `at_checkpoint`, so a batch may read balances at one checkpoint, across
+	// different checkpoints, or from current state (when unset).
+	//
+	// Servers accept at least `200` requests per batch and reject any batch
+	// above their configured limit with `INVALID_ARGUMENT`. A malformed `owner`
+	// or `coin_type`, or any per-item `at_checkpoint` refusal (see
+	// `GetBalanceRequest.at_checkpoint`), fails the whole batch.
+	Requests      []*GetBalanceRequest `protobuf:"bytes,1,rep,name=requests,proto3" json:"requests,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *BatchGetBalancesRequest) Reset() {
+	*x = BatchGetBalancesRequest{}
+	mi := &file_sui_rpc_v2_state_service_proto_msgTypes[7]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *BatchGetBalancesRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*BatchGetBalancesRequest) ProtoMessage() {}
+
+func (x *BatchGetBalancesRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_sui_rpc_v2_state_service_proto_msgTypes[7]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use BatchGetBalancesRequest.ProtoReflect.Descriptor instead.
+func (*BatchGetBalancesRequest) Descriptor() ([]byte, []int) {
+	return file_sui_rpc_v2_state_service_proto_rawDescGZIP(), []int{7}
+}
+
+func (x *BatchGetBalancesRequest) GetRequests() []*GetBalanceRequest {
+	if x != nil {
+		return x.Requests
+	}
+	return nil
+}
+
+// Response message for `StateService.BatchGetBalances`.
+type BatchGetBalancesResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// One balance entry per element of `BatchGetBalancesRequest.requests`, in
+	// request order. Keys with no balance are returned with zero amounts.
+	Balances      []*Balance `protobuf:"bytes,1,rep,name=balances,proto3" json:"balances,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *BatchGetBalancesResponse) Reset() {
+	*x = BatchGetBalancesResponse{}
+	mi := &file_sui_rpc_v2_state_service_proto_msgTypes[8]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *BatchGetBalancesResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*BatchGetBalancesResponse) ProtoMessage() {}
+
+func (x *BatchGetBalancesResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_sui_rpc_v2_state_service_proto_msgTypes[8]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use BatchGetBalancesResponse.ProtoReflect.Descriptor instead.
+func (*BatchGetBalancesResponse) Descriptor() ([]byte, []int) {
+	return file_sui_rpc_v2_state_service_proto_rawDescGZIP(), []int{8}
+}
+
+func (x *BatchGetBalancesResponse) GetBalances() []*Balance {
+	if x != nil {
+		return x.Balances
+	}
+	return nil
+}
+
 // Request message for `LiveDataService.ListBalances`.
 type ListBalancesRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -746,20 +872,67 @@ type ListBalancesRequest struct {
 	// The maximum number of balance entries to return. The service may return fewer than this value.
 	// If unspecified, at most `50` entries will be returned.
 	// The maximum value is `1000`; values above `1000` will be coerced to `1000`.
+	//
+	// Must be unset when `options` is set (`INVALID_ARGUMENT` otherwise).
 	PageSize *uint32 `protobuf:"varint,2,opt,name=page_size,json=pageSize,proto3,oneof" json:"page_size,omitempty"`
 	// A page token, received from a previous `ListBalances` call.
 	// Provide this to retrieve the subsequent page.
 	//
 	// When paginating, all other parameters provided to `ListBalances` must
-	// match the call that provided the page token.
-	PageToken     []byte `protobuf:"bytes,3,opt,name=page_token,json=pageToken,proto3,oneof" json:"page_token,omitempty"`
+	// match the call that provided the page token. A checkpoint-pinned page
+	// token carries its checkpoint; setting `at_checkpoint` to a different
+	// checkpoint fails with `INVALID_ARGUMENT`.
+	//
+	// Must be unset when `options` is set (`INVALID_ARGUMENT` otherwise).
+	PageToken []byte `protobuf:"bytes,3,opt,name=page_token,json=pageToken,proto3,oneof" json:"page_token,omitempty"`
+	// Optional. Cursor paging (see `QueryOptions`). `page_size` and `page_token`
+	// must be unset when `options` is set (`INVALID_ARGUMENT` otherwise). Every
+	// response in cursor paging sets `cursors` and `end` and never sets
+	// `next_page_token`.
+	//
+	// Canonical order is ascending by `coin_type`, ordered by the BCS encoding
+	// of its Move `TypeTag` (not its string form). With `options.ordering` set
+	// to `ORDERING_DESCENDING`, items are returned in reverse order. `limit`
+	// defaults to `50` and is coerced to at most `1000`. Resume from the last
+	// item's entry in `ListBalancesResponse.cursors`, as `after` when ascending
+	// or `before` when descending.
+	//
+	// Every cursor records the checkpoint of the listing's first page, so every
+	// page of one listing reads the state as of the same checkpoint. A cursor
+	// whose checkpoint differs from `at_checkpoint`, `after` and `before`
+	// cursors from different checkpoints, a malformed cursor, or a cursor from
+	// another listing or owner fails with `INVALID_ARGUMENT`.
+	Options *QueryOptions `protobuf:"bytes,4,opt,name=options,proto3,oneof" json:"options,omitempty"`
+	// Optional. Read balances at the end of this checkpoint, within the
+	// checkpoints the server retains for state reads. When `options` is set
+	// without `at_checkpoint` or a cursor, the server reads as of the highest
+	// checkpoint it can serve for state reads (or, when reading under a
+	// checkpoint floor, the admitted checkpoint) and records that checkpoint in
+	// the returned cursors. When `at_checkpoint`, `options`, and a
+	// checkpoint-pinned `page_token` are all unset, reads current state.
+	//
+	// Refusals for `at_checkpoint` or a cursor's checkpoint:
+	//   - Below the server's retained checkpoint range for state reads:
+	//     `OUT_OF_RANGE` with reason `BELOW_EARLIEST_AVAILABLE`.
+	//   - Within the retained checkpoint range, but not yet servable on this
+	//     replica (for example while refilling after a restart): `UNAVAILABLE`
+	//     with reason `NOT_READY` (`cause`: `"checkpoint_unavailable"`); retry,
+	//     preferably on another replica.
+	//   - Above the highest checkpoint the server can serve for state reads:
+	//     `OUT_OF_RANGE` with reason `ABOVE_LATEST_AVAILABLE` (`bound`:
+	//     `"at_checkpoint"` or `"cursor"`).
+	//   - Server not set up for checkpoint-pinned state reads: `UNIMPLEMENTED`
+	//     with reason `NOT_SERVED_HERE`.
+	//   - Before the server's state indexes have any checkpoint ready:
+	//     `UNAVAILABLE` with reason `NOT_READY` (`cause`: `"index_empty"`).
+	AtCheckpoint  *uint64 `protobuf:"varint,5,opt,name=at_checkpoint,json=atCheckpoint,proto3,oneof" json:"at_checkpoint,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *ListBalancesRequest) Reset() {
 	*x = ListBalancesRequest{}
-	mi := &file_sui_rpc_v2_state_service_proto_msgTypes[7]
+	mi := &file_sui_rpc_v2_state_service_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -771,7 +944,7 @@ func (x *ListBalancesRequest) String() string {
 func (*ListBalancesRequest) ProtoMessage() {}
 
 func (x *ListBalancesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_sui_rpc_v2_state_service_proto_msgTypes[7]
+	mi := &file_sui_rpc_v2_state_service_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -784,7 +957,7 @@ func (x *ListBalancesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListBalancesRequest.ProtoReflect.Descriptor instead.
 func (*ListBalancesRequest) Descriptor() ([]byte, []int) {
-	return file_sui_rpc_v2_state_service_proto_rawDescGZIP(), []int{7}
+	return file_sui_rpc_v2_state_service_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *ListBalancesRequest) GetOwner() string {
@@ -808,22 +981,52 @@ func (x *ListBalancesRequest) GetPageToken() []byte {
 	return nil
 }
 
+func (x *ListBalancesRequest) GetOptions() *QueryOptions {
+	if x != nil {
+		return x.Options
+	}
+	return nil
+}
+
+func (x *ListBalancesRequest) GetAtCheckpoint() uint64 {
+	if x != nil && x.AtCheckpoint != nil {
+		return *x.AtCheckpoint
+	}
+	return 0
+}
+
 // Response message for `LiveDataService.ListBalances`.
 // Return the total coin balance for all coin types, owned by the address owner.
 type ListBalancesResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// The list of coin types and their respective balances.
+	// The list of coin types and their respective balances, in canonical order
+	// (see `ListBalancesRequest.options`), or in reverse when `options.ordering`
+	// is `ORDERING_DESCENDING`.
 	Balances []*Balance `protobuf:"bytes,1,rep,name=balances,proto3" json:"balances,omitempty"`
 	// A token, which can be sent as `page_token` to retrieve the next page.
-	// If this field is omitted, there are no subsequent pages.
+	// If this field is omitted, there are no subsequent pages. Never set when
+	// `ListBalancesRequest.options` is set.
 	NextPageToken []byte `protobuf:"bytes,2,opt,name=next_page_token,json=nextPageToken,proto3,oneof" json:"next_page_token,omitempty"`
+	// Opaque cursor for each entry in `balances`, in matching index order, for
+	// use as `ListBalancesRequest.options.after` or `options.before`. Set only
+	// when `ListBalancesRequest.options` is set.
+	Cursors [][]byte `protobuf:"bytes,3,rep,name=cursors,proto3" json:"cursors,omitempty"`
+	// Set on every response when `ListBalancesRequest.options` is set, and never
+	// otherwise. A full page ends with `QUERY_END_REASON_ITEM_LIMIT`; a shorter
+	// page, the last, with:
+	//
+	//   - `QUERY_END_REASON_CHECKPOINT_BOUND`: reached the end of the owner's
+	//     balances.
+	//   - `QUERY_END_REASON_CURSOR_BOUND`: reached the far cursor (`before`
+	//     ascending, `after` descending).
+	End           *QueryEnd `protobuf:"bytes,4,opt,name=end,proto3,oneof" json:"end,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *ListBalancesResponse) Reset() {
 	*x = ListBalancesResponse{}
-	mi := &file_sui_rpc_v2_state_service_proto_msgTypes[8]
+	mi := &file_sui_rpc_v2_state_service_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -835,7 +1038,7 @@ func (x *ListBalancesResponse) String() string {
 func (*ListBalancesResponse) ProtoMessage() {}
 
 func (x *ListBalancesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_sui_rpc_v2_state_service_proto_msgTypes[8]
+	mi := &file_sui_rpc_v2_state_service_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -848,7 +1051,7 @@ func (x *ListBalancesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListBalancesResponse.ProtoReflect.Descriptor instead.
 func (*ListBalancesResponse) Descriptor() ([]byte, []int) {
-	return file_sui_rpc_v2_state_service_proto_rawDescGZIP(), []int{8}
+	return file_sui_rpc_v2_state_service_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *ListBalancesResponse) GetBalances() []*Balance {
@@ -861,6 +1064,20 @@ func (x *ListBalancesResponse) GetBalances() []*Balance {
 func (x *ListBalancesResponse) GetNextPageToken() []byte {
 	if x != nil {
 		return x.NextPageToken
+	}
+	return nil
+}
+
+func (x *ListBalancesResponse) GetCursors() [][]byte {
+	if x != nil {
+		return x.Cursors
+	}
+	return nil
+}
+
+func (x *ListBalancesResponse) GetEnd() *QueryEnd {
+	if x != nil {
+		return x.End
 	}
 	return nil
 }
@@ -884,7 +1101,7 @@ type Balance struct {
 
 func (x *Balance) Reset() {
 	*x = Balance{}
-	mi := &file_sui_rpc_v2_state_service_proto_msgTypes[9]
+	mi := &file_sui_rpc_v2_state_service_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -896,7 +1113,7 @@ func (x *Balance) String() string {
 func (*Balance) ProtoMessage() {}
 
 func (x *Balance) ProtoReflect() protoreflect.Message {
-	mi := &file_sui_rpc_v2_state_service_proto_msgTypes[9]
+	mi := &file_sui_rpc_v2_state_service_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -909,7 +1126,7 @@ func (x *Balance) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Balance.ProtoReflect.Descriptor instead.
 func (*Balance) Descriptor() ([]byte, []int) {
-	return file_sui_rpc_v2_state_service_proto_rawDescGZIP(), []int{9}
+	return file_sui_rpc_v2_state_service_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *Balance) GetCoinType() string {
@@ -948,12 +1165,18 @@ type ListDynamicFieldsRequest struct {
 	// The maximum number of dynamic fields to return. The service may return fewer than this value.
 	// If unspecified, at most `50` entries will be returned.
 	// The maximum value is `1000`; values above `1000` will be coerced to `1000`.
+	//
+	// Must be unset when `options` is set (`INVALID_ARGUMENT` otherwise).
 	PageSize *uint32 `protobuf:"varint,2,opt,name=page_size,json=pageSize,proto3,oneof" json:"page_size,omitempty"`
 	// A page token, received from a previous `ListDynamicFields` call.
 	// Provide this to retrieve the subsequent page.
 	//
 	// When paginating, all other parameters provided to `ListDynamicFields` must
-	// match the call that provided the page token.
+	// match the call that provided the page token. A checkpoint-pinned page
+	// token carries its checkpoint; setting `at_checkpoint` to a different
+	// checkpoint fails with `INVALID_ARGUMENT`.
+	//
+	// Must be unset when `options` is set (`INVALID_ARGUMENT` otherwise).
 	PageToken []byte `protobuf:"bytes,3,opt,name=page_token,json=pageToken,proto3,oneof" json:"page_token,omitempty"`
 	// Mask specifying which fields to read.
 	// If no mask is specified, defaults to `parent,field_id`.
@@ -965,14 +1188,64 @@ type ListDynamicFieldsRequest struct {
 	//
 	// The service rejects a filter with more literals in total than it allows
 	// with `INVALID_ARGUMENT`.
-	Filter        *DynamicFieldFilter `protobuf:"bytes,5,opt,name=filter,proto3,oneof" json:"filter,omitempty"`
+	Filter *DynamicFieldFilter `protobuf:"bytes,5,opt,name=filter,proto3,oneof" json:"filter,omitempty"`
+	// Optional. Cursor paging (see `QueryOptions`). `page_size` and `page_token`
+	// must be unset when `options` is set (`INVALID_ARGUMENT` otherwise). Every
+	// response in cursor paging sets `cursors` and `end` and never sets
+	// `next_page_token`.
+	//
+	// Canonical order is ascending by the field object's Move type
+	// (`0x2::dynamic_field::Field<Name, Value>`), ordered by the BCS encoding of
+	// its `StructTag` (not its string form), then by the field object's
+	// `ObjectId` bytes. With `options.ordering` set to `ORDERING_DESCENDING`,
+	// items are returned in reverse order. `limit` defaults to `50` and is
+	// coerced to at most `1000`. Resume from the last item's entry in
+	// `ListDynamicFieldsResponse.cursors`, as `after` when ascending or `before`
+	// when descending.
+	//
+	// Every cursor records the checkpoint of the listing's first page, so every
+	// page of one listing reads the state as of the same checkpoint. A cursor
+	// whose checkpoint differs from `at_checkpoint`, `after` and `before`
+	// cursors from different checkpoints, a malformed cursor, or a cursor from
+	// another listing or parent fails with `INVALID_ARGUMENT`.
+	Options *QueryOptions `protobuf:"bytes,6,opt,name=options,proto3,oneof" json:"options,omitempty"`
+	// Optional. Read dynamic fields at the end of this checkpoint, within the
+	// checkpoints the server retains for state reads. When `options` is set
+	// without `at_checkpoint` or a cursor, the server reads as of the highest
+	// checkpoint it can serve for state reads (or, when reading under a
+	// checkpoint floor, the admitted checkpoint) and records that checkpoint in
+	// the returned cursors. When the read is pinned to a checkpoint
+	// (`at_checkpoint`, `options`, or a checkpoint-pinned `page_token`), the
+	// field object and any dynamic object field's child object are loaded at the
+	// exact versions as of that checkpoint. When none of these is set, reads
+	// current state, where an entry whose object is removed between the index
+	// read and the object load may be skipped.
+	//
+	// Refusals for `at_checkpoint` or a cursor's checkpoint:
+	//   - Below the server's retained checkpoint range for state reads or object
+	//     pruning floor: `OUT_OF_RANGE` with reason `BELOW_EARLIEST_AVAILABLE`.
+	//   - Within the retained checkpoint range, but not yet servable on this
+	//     replica (for example while refilling after a restart): `UNAVAILABLE`
+	//     with reason `NOT_READY` (`cause`: `"checkpoint_unavailable"`); retry,
+	//     preferably on another replica.
+	//   - Indexed object version missing during a checkpoint-pinned read:
+	//     `UNAVAILABLE` with reason `NOT_READY` (`cause`: `"pruning_race"`, never
+	//     silently skipped).
+	//   - Above the highest checkpoint the server can serve for state reads:
+	//     `OUT_OF_RANGE` with reason `ABOVE_LATEST_AVAILABLE` (`bound`:
+	//     `"at_checkpoint"` or `"cursor"`).
+	//   - Server not set up for checkpoint-pinned state reads: `UNIMPLEMENTED`
+	//     with reason `NOT_SERVED_HERE`.
+	//   - Before the server's state indexes have any checkpoint ready:
+	//     `UNAVAILABLE` with reason `NOT_READY` (`cause`: `"index_empty"`).
+	AtCheckpoint  *uint64 `protobuf:"varint,7,opt,name=at_checkpoint,json=atCheckpoint,proto3,oneof" json:"at_checkpoint,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *ListDynamicFieldsRequest) Reset() {
 	*x = ListDynamicFieldsRequest{}
-	mi := &file_sui_rpc_v2_state_service_proto_msgTypes[10]
+	mi := &file_sui_rpc_v2_state_service_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -984,7 +1257,7 @@ func (x *ListDynamicFieldsRequest) String() string {
 func (*ListDynamicFieldsRequest) ProtoMessage() {}
 
 func (x *ListDynamicFieldsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_sui_rpc_v2_state_service_proto_msgTypes[10]
+	mi := &file_sui_rpc_v2_state_service_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -997,7 +1270,7 @@ func (x *ListDynamicFieldsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListDynamicFieldsRequest.ProtoReflect.Descriptor instead.
 func (*ListDynamicFieldsRequest) Descriptor() ([]byte, []int) {
-	return file_sui_rpc_v2_state_service_proto_rawDescGZIP(), []int{10}
+	return file_sui_rpc_v2_state_service_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *ListDynamicFieldsRequest) GetParent() string {
@@ -1035,21 +1308,54 @@ func (x *ListDynamicFieldsRequest) GetFilter() *DynamicFieldFilter {
 	return nil
 }
 
+func (x *ListDynamicFieldsRequest) GetOptions() *QueryOptions {
+	if x != nil {
+		return x.Options
+	}
+	return nil
+}
+
+func (x *ListDynamicFieldsRequest) GetAtCheckpoint() uint64 {
+	if x != nil && x.AtCheckpoint != nil {
+		return *x.AtCheckpoint
+	}
+	return 0
+}
+
 // Response message for `NodeService.ListDynamicFields`
 type ListDynamicFieldsResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// Page of dynamic fields owned by the specified parent.
+	// Page of dynamic fields owned by the specified parent, in canonical order
+	// (see `ListDynamicFieldsRequest.options`), or in reverse when
+	// `options.ordering` is `ORDERING_DESCENDING`.
 	DynamicFields []*DynamicField `protobuf:"bytes,1,rep,name=dynamic_fields,json=dynamicFields,proto3" json:"dynamic_fields,omitempty"`
 	// A token, which can be sent as `page_token` to retrieve the next page.
-	// If this field is omitted, there are no subsequent pages.
+	// If this field is omitted, there are no subsequent pages. Never set when
+	// `ListDynamicFieldsRequest.options` is set.
 	NextPageToken []byte `protobuf:"bytes,2,opt,name=next_page_token,json=nextPageToken,proto3,oneof" json:"next_page_token,omitempty"`
+	// Opaque cursor for each entry in `dynamic_fields`, in matching index order,
+	// for use as `ListDynamicFieldsRequest.options.after` or `options.before`.
+	// Set only when `ListDynamicFieldsRequest.options` is set.
+	Cursors [][]byte `protobuf:"bytes,3,rep,name=cursors,proto3" json:"cursors,omitempty"`
+	// Set on every response when `ListDynamicFieldsRequest.options` is set, and
+	// never otherwise. A page that stops at `options.limit` or the server's
+	// response-size limit ends with `QUERY_END_REASON_ITEM_LIMIT` (so a page
+	// shorter than `options.limit` can still end with
+	// `QUERY_END_REASON_ITEM_LIMIT`). A page that exhausts its interval ends
+	// with:
+	//
+	//   - `QUERY_END_REASON_CHECKPOINT_BOUND`: reached the end of the matching
+	//     dynamic fields.
+	//   - `QUERY_END_REASON_CURSOR_BOUND`: reached the far cursor (`before`
+	//     ascending, `after` descending).
+	End           *QueryEnd `protobuf:"bytes,4,opt,name=end,proto3,oneof" json:"end,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *ListDynamicFieldsResponse) Reset() {
 	*x = ListDynamicFieldsResponse{}
-	mi := &file_sui_rpc_v2_state_service_proto_msgTypes[11]
+	mi := &file_sui_rpc_v2_state_service_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1061,7 +1367,7 @@ func (x *ListDynamicFieldsResponse) String() string {
 func (*ListDynamicFieldsResponse) ProtoMessage() {}
 
 func (x *ListDynamicFieldsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_sui_rpc_v2_state_service_proto_msgTypes[11]
+	mi := &file_sui_rpc_v2_state_service_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1074,7 +1380,7 @@ func (x *ListDynamicFieldsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListDynamicFieldsResponse.ProtoReflect.Descriptor instead.
 func (*ListDynamicFieldsResponse) Descriptor() ([]byte, []int) {
-	return file_sui_rpc_v2_state_service_proto_rawDescGZIP(), []int{11}
+	return file_sui_rpc_v2_state_service_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *ListDynamicFieldsResponse) GetDynamicFields() []*DynamicField {
@@ -1087,6 +1393,20 @@ func (x *ListDynamicFieldsResponse) GetDynamicFields() []*DynamicField {
 func (x *ListDynamicFieldsResponse) GetNextPageToken() []byte {
 	if x != nil {
 		return x.NextPageToken
+	}
+	return nil
+}
+
+func (x *ListDynamicFieldsResponse) GetCursors() [][]byte {
+	if x != nil {
+		return x.Cursors
+	}
+	return nil
+}
+
+func (x *ListDynamicFieldsResponse) GetEnd() *QueryEnd {
+	if x != nil {
+		return x.End
 	}
 	return nil
 }
@@ -1124,7 +1444,7 @@ type DynamicField struct {
 
 func (x *DynamicField) Reset() {
 	*x = DynamicField{}
-	mi := &file_sui_rpc_v2_state_service_proto_msgTypes[12]
+	mi := &file_sui_rpc_v2_state_service_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1136,7 +1456,7 @@ func (x *DynamicField) String() string {
 func (*DynamicField) ProtoMessage() {}
 
 func (x *DynamicField) ProtoReflect() protoreflect.Message {
-	mi := &file_sui_rpc_v2_state_service_proto_msgTypes[12]
+	mi := &file_sui_rpc_v2_state_service_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1149,7 +1469,7 @@ func (x *DynamicField) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DynamicField.ProtoReflect.Descriptor instead.
 func (*DynamicField) Descriptor() ([]byte, []int) {
-	return file_sui_rpc_v2_state_service_proto_rawDescGZIP(), []int{12}
+	return file_sui_rpc_v2_state_service_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *DynamicField) GetKind() DynamicField_DynamicFieldKind {
@@ -1217,29 +1537,37 @@ func (x *DynamicField) GetChildObject() *Object {
 
 type ListOwnedObjectsRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// Required. The address of the account that owns the objects.
+	// The address of the account (when `owner_kind` is unset or `ADDRESS`) or
+	// parent `ObjectId` (when `owner_kind` is `OBJECT`) that owns the objects.
+	// Required for `ADDRESS` and `OBJECT`; must be unset for `SHARED` and
+	// `IMMUTABLE` (`INVALID_ARGUMENT` otherwise).
 	Owner *string `protobuf:"bytes,1,opt,name=owner,proto3,oneof" json:"owner,omitempty"`
 	// The maximum number of entries return. The service may return fewer than this value.
 	// If unspecified, at most `50` entries will be returned.
 	// The maximum value is `1000`; values above `1000` will be coerced to `1000`.
+	//
+	// Must be unset when `options` is set (`INVALID_ARGUMENT` otherwise).
 	PageSize *uint32 `protobuf:"varint,2,opt,name=page_size,json=pageSize,proto3,oneof" json:"page_size,omitempty"`
 	// A page token, received from a previous `ListOwnedObjects` call.
 	// Provide this to retrieve the subsequent page.
 	//
 	// When paginating, all other parameters provided to `ListOwnedObjects` must
-	// match the call that provided the page token.
+	// match the call that provided the page token. A checkpoint-pinned page
+	// token carries its checkpoint; setting `at_checkpoint` to a different
+	// checkpoint fails with `INVALID_ARGUMENT`.
+	//
+	// Must be unset when `options` is set (`INVALID_ARGUMENT` otherwise).
 	PageToken []byte `protobuf:"bytes,3,opt,name=page_token,json=pageToken,proto3,oneof" json:"page_token,omitempty"`
 	// Mask specifying which fields to read.
 	// If no mask is specified, defaults to `object_id,version,object_type`.
 	ReadMask *fieldmaskpb.FieldMask `protobuf:"bytes,4,opt,name=read_mask,json=readMask,proto3,oneof" json:"read_mask,omitempty"`
-	// Optional type filter to limit the types of objects listed.
+	// Optional type filter to limit the types of objects listed, accepting the
+	// specificity levels of `ObjectTypeFilter`:
 	//
-	// Providing an object type with no type params will return objects of that
-	// type with any type parameter, e.g. `0x2::coin::Coin` will return all
-	// `Coin<T>` objects regardless of the type parameter `T`. Providing a type
-	// with a type param will restrict the returned objects to only those objects
-	// that match the provided type parameters, e.g.
-	// `0x2::coin::Coin<0x2::sui::SUI>` will only return `Coin<SUI>` objects.
+	//	"0xaddr"                       -> objects whose type is defined at this address
+	//	"0xaddr::module"               -> objects whose type is in this module
+	//	"0xaddr::module::Name"         -> objects with this type name (any instantiation)
+	//	"0xaddr::module::Name<T1, T2>" -> objects with this exact generic instantiation
 	//
 	// Equivalent to a `filter` with a single `object_type` literal. Must not be
 	// set together with `filter`.
@@ -1253,14 +1581,81 @@ type ListOwnedObjectsRequest struct {
 	//
 	// The service rejects a filter with more literals in total than it allows
 	// with `INVALID_ARGUMENT`.
-	Filter        *ObjectFilter `protobuf:"bytes,6,opt,name=filter,proto3,oneof" json:"filter,omitempty"`
+	Filter *ObjectFilter `protobuf:"bytes,6,opt,name=filter,proto3,oneof" json:"filter,omitempty"`
+	// Optional. Cursor paging (see `QueryOptions`). `page_size` and `page_token`
+	// must be unset when `options` is set (`INVALID_ARGUMENT` otherwise). Every
+	// response in cursor paging sets `cursors` and `end` and never sets
+	// `next_page_token`.
+	//
+	// Canonical order is ascending by owner (`owner_kind` and `owner`), then by
+	// Move type (ordered by the BCS encoding of its `StructTag`, not its string
+	// form), then for coin objects (`0x2::coin::Coin<T>`) by balance descending,
+	// then by `ObjectId` bytes. With `options.ordering` set to
+	// `ORDERING_DESCENDING`, items are returned in reverse order. `limit`
+	// defaults to `50` and is coerced to at most `1000`. Resume from the last
+	// item's entry in `ListOwnedObjectsResponse.cursors`, as `after` when
+	// ascending or `before` when descending.
+	//
+	// Every cursor records the checkpoint of the listing's first page, so every
+	// page of one listing reads the state as of the same checkpoint. A cursor
+	// whose checkpoint differs from `at_checkpoint`, `after` and `before`
+	// cursors from different checkpoints, a malformed cursor, or a cursor from
+	// another listing or owner fails with `INVALID_ARGUMENT`.
+	Options *QueryOptions `protobuf:"bytes,7,opt,name=options,proto3,oneof" json:"options,omitempty"`
+	// Optional. Read objects at the end of this checkpoint, within the
+	// checkpoints the server retains for state reads. When `options` is set
+	// without `at_checkpoint` or a cursor, the server reads as of the highest
+	// checkpoint it can serve for state reads (or, when reading under a
+	// checkpoint floor, the admitted checkpoint) and records that checkpoint in
+	// the returned cursors. When the read is pinned to a checkpoint
+	// (`at_checkpoint`, `options`, or a checkpoint-pinned `page_token`), each
+	// object is loaded at the exact version as of that checkpoint. When none of
+	// these is set, reads current state, where an entry whose object is removed
+	// between the index read and the object load may be skipped.
+	//
+	// Refusals for `at_checkpoint` or a cursor's checkpoint:
+	//   - Below the server's retained checkpoint range for state reads or object
+	//     pruning floor: `OUT_OF_RANGE` with reason `BELOW_EARLIEST_AVAILABLE`.
+	//   - Within the retained checkpoint range, but not yet servable on this
+	//     replica (for example while refilling after a restart): `UNAVAILABLE`
+	//     with reason `NOT_READY` (`cause`: `"checkpoint_unavailable"`); retry,
+	//     preferably on another replica.
+	//   - Indexed object version missing during a checkpoint-pinned read:
+	//     `UNAVAILABLE` with reason `NOT_READY` (`cause`: `"pruning_race"`, never
+	//     silently skipped).
+	//   - Above the highest checkpoint the server can serve for state reads:
+	//     `OUT_OF_RANGE` with reason `ABOVE_LATEST_AVAILABLE` (`bound`:
+	//     `"at_checkpoint"` or `"cursor"`).
+	//   - Server not set up for checkpoint-pinned state reads: `UNIMPLEMENTED`
+	//     with reason `NOT_SERVED_HERE`.
+	//   - Before the server's state indexes have any checkpoint ready:
+	//     `UNAVAILABLE` with reason `NOT_READY` (`cause`: `"index_empty"`).
+	AtCheckpoint *uint64 `protobuf:"varint,8,opt,name=at_checkpoint,json=atCheckpoint,proto3,oneof" json:"at_checkpoint,omitempty"`
+	// Optional. Ownership category to list. When unset, defaults to
+	// `Owner.OwnerKind.ADDRESS`.
+	//
+	// Supported values:
+	//   - `ADDRESS`: objects owned by the `owner` address, including
+	//     consensus-address-owned (`CONSENSUS_ADDRESS`) objects. Requires `owner`.
+	//   - `OBJECT`: objects owned by the `owner` parent `ObjectId` (usable with
+	//     `object_type` or `filter`). Requires `owner`.
+	//   - `SHARED`: shared objects. `owner` must be unset.
+	//   - `IMMUTABLE`: immutable objects. `owner` must be unset.
+	//
+	// `OBJECT`, `SHARED`, and `IMMUTABLE` require `options`, `at_checkpoint`, or
+	// a checkpoint-pinned `page_token`; plain `page_size` / `page_token` paging
+	// for those kinds fails with `INVALID_ARGUMENT`.
+	//
+	// `OWNER_KIND_UNKNOWN` and `CONSENSUS_ADDRESS` fail with `INVALID_ARGUMENT`
+	// (`ADDRESS` already includes consensus-address-owned objects).
+	OwnerKind     *Owner_OwnerKind `protobuf:"varint,9,opt,name=owner_kind,json=ownerKind,proto3,enum=sui.rpc.v2.Owner_OwnerKind,oneof" json:"owner_kind,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *ListOwnedObjectsRequest) Reset() {
 	*x = ListOwnedObjectsRequest{}
-	mi := &file_sui_rpc_v2_state_service_proto_msgTypes[13]
+	mi := &file_sui_rpc_v2_state_service_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1272,7 +1667,7 @@ func (x *ListOwnedObjectsRequest) String() string {
 func (*ListOwnedObjectsRequest) ProtoMessage() {}
 
 func (x *ListOwnedObjectsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_sui_rpc_v2_state_service_proto_msgTypes[13]
+	mi := &file_sui_rpc_v2_state_service_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1285,7 +1680,7 @@ func (x *ListOwnedObjectsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListOwnedObjectsRequest.ProtoReflect.Descriptor instead.
 func (*ListOwnedObjectsRequest) Descriptor() ([]byte, []int) {
-	return file_sui_rpc_v2_state_service_proto_rawDescGZIP(), []int{13}
+	return file_sui_rpc_v2_state_service_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *ListOwnedObjectsRequest) GetOwner() string {
@@ -1330,20 +1725,60 @@ func (x *ListOwnedObjectsRequest) GetFilter() *ObjectFilter {
 	return nil
 }
 
+func (x *ListOwnedObjectsRequest) GetOptions() *QueryOptions {
+	if x != nil {
+		return x.Options
+	}
+	return nil
+}
+
+func (x *ListOwnedObjectsRequest) GetAtCheckpoint() uint64 {
+	if x != nil && x.AtCheckpoint != nil {
+		return *x.AtCheckpoint
+	}
+	return 0
+}
+
+func (x *ListOwnedObjectsRequest) GetOwnerKind() Owner_OwnerKind {
+	if x != nil && x.OwnerKind != nil {
+		return *x.OwnerKind
+	}
+	return Owner_OWNER_KIND_UNKNOWN
+}
+
 type ListOwnedObjectsResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// Page of dynamic fields owned by the specified parent.
+	// Page of matching objects, in canonical order (see
+	// `ListOwnedObjectsRequest.options`), or in reverse when `options.ordering`
+	// is `ORDERING_DESCENDING`.
 	Objects []*Object `protobuf:"bytes,1,rep,name=objects,proto3" json:"objects,omitempty"`
 	// A token, which can be sent as `page_token` to retrieve the next page.
-	// If this field is omitted, there are no subsequent pages.
+	// If this field is omitted, there are no subsequent pages. Never set when
+	// `ListOwnedObjectsRequest.options` is set.
 	NextPageToken []byte `protobuf:"bytes,2,opt,name=next_page_token,json=nextPageToken,proto3,oneof" json:"next_page_token,omitempty"`
+	// Opaque cursor for each entry in `objects`, in matching index order, for
+	// use as `ListOwnedObjectsRequest.options.after` or `options.before`. Set
+	// only when `ListOwnedObjectsRequest.options` is set.
+	Cursors [][]byte `protobuf:"bytes,3,rep,name=cursors,proto3" json:"cursors,omitempty"`
+	// Set on every response when `ListOwnedObjectsRequest.options` is set, and
+	// never otherwise. A page that stops at `options.limit` or the server's
+	// response-size limit ends with `QUERY_END_REASON_ITEM_LIMIT` (so a page
+	// shorter than `options.limit` can still end with
+	// `QUERY_END_REASON_ITEM_LIMIT`). A page that exhausts its interval ends
+	// with:
+	//
+	//   - `QUERY_END_REASON_CHECKPOINT_BOUND`: reached the end of the matching
+	//     objects.
+	//   - `QUERY_END_REASON_CURSOR_BOUND`: reached the far cursor (`before`
+	//     ascending, `after` descending).
+	End           *QueryEnd `protobuf:"bytes,4,opt,name=end,proto3,oneof" json:"end,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *ListOwnedObjectsResponse) Reset() {
 	*x = ListOwnedObjectsResponse{}
-	mi := &file_sui_rpc_v2_state_service_proto_msgTypes[14]
+	mi := &file_sui_rpc_v2_state_service_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1355,7 +1790,7 @@ func (x *ListOwnedObjectsResponse) String() string {
 func (*ListOwnedObjectsResponse) ProtoMessage() {}
 
 func (x *ListOwnedObjectsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_sui_rpc_v2_state_service_proto_msgTypes[14]
+	mi := &file_sui_rpc_v2_state_service_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1368,7 +1803,7 @@ func (x *ListOwnedObjectsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListOwnedObjectsResponse.ProtoReflect.Descriptor instead.
 func (*ListOwnedObjectsResponse) Descriptor() ([]byte, []int) {
-	return file_sui_rpc_v2_state_service_proto_rawDescGZIP(), []int{14}
+	return file_sui_rpc_v2_state_service_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *ListOwnedObjectsResponse) GetObjects() []*Object {
@@ -1385,12 +1820,264 @@ func (x *ListOwnedObjectsResponse) GetNextPageToken() []byte {
 	return nil
 }
 
+func (x *ListOwnedObjectsResponse) GetCursors() [][]byte {
+	if x != nil {
+		return x.Cursors
+	}
+	return nil
+}
+
+func (x *ListOwnedObjectsResponse) GetEnd() *QueryEnd {
+	if x != nil {
+		return x.End
+	}
+	return nil
+}
+
+// Request message for `StateService.ListObjects`.
+type ListObjectsRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Optional. DNF filter over live Move struct objects (see `ObjectFilter`).
+	// Matching objects are returned in the same order as without a filter. If
+	// absent, all live Move struct objects (matching `owner` and `owner_kind`,
+	// if set) as of the checkpoint are listed (packages are not Move struct
+	// objects; use `MovePackageService.ListPackageVersions` for packages).
+	//
+	// The service rejects a filter with more literals in total than it allows
+	// with `INVALID_ARGUMENT`.
+	Filter *ObjectFilter `protobuf:"bytes,1,opt,name=filter,proto3,oneof" json:"filter,omitempty"`
+	// Mask specifying which fields to read on each `Object`.
+	// If no mask is specified, defaults to `object_id,version,object_type`.
+	ReadMask *fieldmaskpb.FieldMask `protobuf:"bytes,2,opt,name=read_mask,json=readMask,proto3,oneof" json:"read_mask,omitempty"`
+	// Optional. Cursor paging (see `QueryOptions`).
+	//
+	// Canonical order depends on whether the request filters by owner:
+	//   - When `owner` and `owner_kind` are both unset: ascending by Move type
+	//     (ordered by the BCS encoding of its `StructTag`, not its string form),
+	//     then by `ObjectId` bytes.
+	//   - When `owner` or `owner_kind` is set: ascending by Move type (ordered by
+	//     the BCS encoding of its `StructTag`, not its string form), then for coin
+	//     objects (`0x2::coin::Coin<T>`) by balance descending, then by `ObjectId`
+	//     bytes.
+	//
+	// With `options.ordering` set to `ORDERING_DESCENDING`, items are returned
+	// in reverse order. `limit` defaults to `50` and is coerced to at most
+	// `1000`. Resume from the last item frame's `ListObjectsResponse.cursor`, as
+	// `after` when ascending or `before` when descending.
+	//
+	// Every cursor records the checkpoint of the listing's first page, so every
+	// page of one listing reads the state as of the same checkpoint. A cursor
+	// whose checkpoint differs from `at_checkpoint`, `after` and `before`
+	// cursors from different checkpoints, a malformed cursor, or a cursor from
+	// another listing or owner fails with `INVALID_ARGUMENT`.
+	Options *QueryOptions `protobuf:"bytes,3,opt,name=options,proto3,oneof" json:"options,omitempty"`
+	// Optional. Read objects at the end of this checkpoint, within the
+	// checkpoints the server retains for state reads. When unset on a first page
+	// without cursors, the server reads as of the highest checkpoint it can
+	// serve for state reads (or, when reading under a checkpoint floor, the
+	// admitted checkpoint) and records that checkpoint in the returned cursors.
+	// Each object is loaded at the exact version as of that checkpoint.
+	//
+	// Refusals for `at_checkpoint` or a cursor's checkpoint:
+	//   - Below the server's retained checkpoint range for state reads or object
+	//     pruning floor: `OUT_OF_RANGE` with reason `BELOW_EARLIEST_AVAILABLE`.
+	//   - Within the retained checkpoint range, but not yet servable on this
+	//     replica (for example while refilling after a restart): `UNAVAILABLE`
+	//     with reason `NOT_READY` (`cause`: `"checkpoint_unavailable"`); retry,
+	//     preferably on another replica.
+	//   - Indexed object version missing during a checkpoint-pinned read:
+	//     `UNAVAILABLE` with reason `NOT_READY` (`cause`: `"pruning_race"`, never
+	//     silently skipped).
+	//   - Above the highest checkpoint the server can serve for state reads:
+	//     `OUT_OF_RANGE` with reason `ABOVE_LATEST_AVAILABLE` (`bound`:
+	//     `"at_checkpoint"` or `"cursor"`).
+	//   - Server not set up for checkpoint-pinned state reads: `UNIMPLEMENTED`
+	//     with reason `NOT_SERVED_HERE`.
+	//   - Before the server's state indexes have any checkpoint ready:
+	//     `UNAVAILABLE` with reason `NOT_READY` (`cause`: `"index_empty"`).
+	AtCheckpoint *uint64 `protobuf:"varint,4,opt,name=at_checkpoint,json=atCheckpoint,proto3,oneof" json:"at_checkpoint,omitempty"`
+	// Optional. The address of the account (when `owner_kind` is unset or
+	// `ADDRESS`) or parent `ObjectId` (when `owner_kind` is `OBJECT`) that owns
+	// the objects. When `owner` is set and `owner_kind` is unset, `owner_kind`
+	// defaults to `ADDRESS`. Required when `owner_kind` is `ADDRESS` or
+	// `OBJECT`; must be unset when `owner_kind` is `SHARED` or `IMMUTABLE`
+	// (`INVALID_ARGUMENT` otherwise).
+	Owner *string `protobuf:"bytes,5,opt,name=owner,proto3,oneof" json:"owner,omitempty"`
+	// Optional. Ownership category to filter by. When both `owner` and
+	// `owner_kind` are unset, objects of all owners are listed.
+	//
+	// Supported values:
+	//   - `ADDRESS`: objects owned by the `owner` address, including
+	//     consensus-address-owned (`CONSENSUS_ADDRESS`) objects. Requires `owner`.
+	//   - `OBJECT`: objects owned by the `owner` parent `ObjectId`. Requires
+	//     `owner`.
+	//   - `SHARED`: shared objects. `owner` must be unset.
+	//   - `IMMUTABLE`: immutable objects. `owner` must be unset.
+	//
+	// `OWNER_KIND_UNKNOWN` and `CONSENSUS_ADDRESS` fail with `INVALID_ARGUMENT`
+	// (`ADDRESS` already includes consensus-address-owned objects).
+	OwnerKind     *Owner_OwnerKind `protobuf:"varint,6,opt,name=owner_kind,json=ownerKind,proto3,enum=sui.rpc.v2.Owner_OwnerKind,oneof" json:"owner_kind,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListObjectsRequest) Reset() {
+	*x = ListObjectsRequest{}
+	mi := &file_sui_rpc_v2_state_service_proto_msgTypes[17]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListObjectsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListObjectsRequest) ProtoMessage() {}
+
+func (x *ListObjectsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_sui_rpc_v2_state_service_proto_msgTypes[17]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListObjectsRequest.ProtoReflect.Descriptor instead.
+func (*ListObjectsRequest) Descriptor() ([]byte, []int) {
+	return file_sui_rpc_v2_state_service_proto_rawDescGZIP(), []int{17}
+}
+
+func (x *ListObjectsRequest) GetFilter() *ObjectFilter {
+	if x != nil {
+		return x.Filter
+	}
+	return nil
+}
+
+func (x *ListObjectsRequest) GetReadMask() *fieldmaskpb.FieldMask {
+	if x != nil {
+		return x.ReadMask
+	}
+	return nil
+}
+
+func (x *ListObjectsRequest) GetOptions() *QueryOptions {
+	if x != nil {
+		return x.Options
+	}
+	return nil
+}
+
+func (x *ListObjectsRequest) GetAtCheckpoint() uint64 {
+	if x != nil && x.AtCheckpoint != nil {
+		return *x.AtCheckpoint
+	}
+	return 0
+}
+
+func (x *ListObjectsRequest) GetOwner() string {
+	if x != nil && x.Owner != nil {
+		return *x.Owner
+	}
+	return ""
+}
+
+func (x *ListObjectsRequest) GetOwnerKind() Owner_OwnerKind {
+	if x != nil && x.OwnerKind != nil {
+		return *x.OwnerKind
+	}
+	return Owner_OWNER_KIND_UNKNOWN
+}
+
+// Response frame for `StateService.ListObjects`.
+//
+// A frame that delivers an item sets `object` and `cursor`, in canonical order
+// (see `ListObjectsRequest.options`) or in reverse for `ORDERING_DESCENDING`.
+// `end` is set exactly once, on the final frame of a successful stream: with
+// `QUERY_END_REASON_ITEM_LIMIT` it rides on the last item's frame, and
+// otherwise the final frame leaves `object` and `cursor` unset. In this
+// listing:
+//
+//   - `QUERY_END_REASON_CHECKPOINT_BOUND`: reached the end of the matching
+//     objects.
+//   - `QUERY_END_REASON_CURSOR_BOUND`: reached the far cursor (`before`
+//     ascending, `after` descending).
+type ListObjectsResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The matching object, with the fields selected by `read_mask`. Unset on a
+	// final frame that carries only `end`.
+	Object *Object `protobuf:"bytes,1,opt,name=object,proto3,oneof" json:"object,omitempty"`
+	// Opaque position of this object in the listing, for use as
+	// `ListObjectsRequest.options.after` or `options.before`. Set on every frame
+	// that delivers an `object`; unset on a final frame without an `object`.
+	Cursor []byte `protobuf:"bytes,2,opt,name=cursor,proto3,oneof" json:"cursor,omitempty"`
+	// Set exactly once, on the final frame of a successful stream.
+	End           *QueryEnd `protobuf:"bytes,3,opt,name=end,proto3,oneof" json:"end,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListObjectsResponse) Reset() {
+	*x = ListObjectsResponse{}
+	mi := &file_sui_rpc_v2_state_service_proto_msgTypes[18]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListObjectsResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListObjectsResponse) ProtoMessage() {}
+
+func (x *ListObjectsResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_sui_rpc_v2_state_service_proto_msgTypes[18]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListObjectsResponse.ProtoReflect.Descriptor instead.
+func (*ListObjectsResponse) Descriptor() ([]byte, []int) {
+	return file_sui_rpc_v2_state_service_proto_rawDescGZIP(), []int{18}
+}
+
+func (x *ListObjectsResponse) GetObject() *Object {
+	if x != nil {
+		return x.Object
+	}
+	return nil
+}
+
+func (x *ListObjectsResponse) GetCursor() []byte {
+	if x != nil {
+		return x.Cursor
+	}
+	return nil
+}
+
+func (x *ListObjectsResponse) GetEnd() *QueryEnd {
+	if x != nil {
+		return x.End
+	}
+	return nil
+}
+
 var File_sui_rpc_v2_state_service_proto protoreflect.FileDescriptor
 
 const file_sui_rpc_v2_state_service_proto_rawDesc = "" +
 	"\n" +
 	"\x1esui/rpc/v2/state_service.proto\x12\n" +
-	"sui.rpc.v2\x1a google/protobuf/field_mask.proto\x1a\x14sui/rpc/v2/bcs.proto\x1a\x17sui/rpc/v2/filter.proto\x1a\x17sui/rpc/v2/object.proto\"D\n" +
+	"sui.rpc.v2\x1a google/protobuf/field_mask.proto\x1a\x14sui/rpc/v2/bcs.proto\x1a\x17sui/rpc/v2/filter.proto\x1a\x17sui/rpc/v2/object.proto\x1a\x16sui/rpc/v2/owner.proto\x1a\x1esui/rpc/v2/query_options.proto\"D\n" +
 	"\x12GetCoinInfoRequest\x12 \n" +
 	"\tcoin_type\x18\x01 \x01(\tH\x00R\bcoinType\x88\x01\x01B\f\n" +
 	"\n" +
@@ -1455,30 +2142,44 @@ const file_sui_rpc_v2_state_service_proto_rawDesc = "" +
 	"\x13_allow_global_pauseB\n" +
 	"\n" +
 	"\b_variantB\x17\n" +
-	"\x15_coin_regulated_state\"h\n" +
+	"\x15_coin_regulated_state\"\xa4\x01\n" +
 	"\x11GetBalanceRequest\x12\x19\n" +
 	"\x05owner\x18\x01 \x01(\tH\x00R\x05owner\x88\x01\x01\x12 \n" +
-	"\tcoin_type\x18\x02 \x01(\tH\x01R\bcoinType\x88\x01\x01B\b\n" +
+	"\tcoin_type\x18\x02 \x01(\tH\x01R\bcoinType\x88\x01\x01\x12(\n" +
+	"\rat_checkpoint\x18\x03 \x01(\x04H\x02R\fatCheckpoint\x88\x01\x01B\b\n" +
 	"\x06_ownerB\f\n" +
 	"\n" +
-	"_coin_type\"T\n" +
+	"_coin_typeB\x10\n" +
+	"\x0e_at_checkpoint\"T\n" +
 	"\x12GetBalanceResponse\x122\n" +
 	"\abalance\x18\x01 \x01(\v2\x13.sui.rpc.v2.BalanceH\x00R\abalance\x88\x01\x01B\n" +
 	"\n" +
-	"\b_balance\"\x9d\x01\n" +
+	"\b_balance\"T\n" +
+	"\x17BatchGetBalancesRequest\x129\n" +
+	"\brequests\x18\x01 \x03(\v2\x1d.sui.rpc.v2.GetBalanceRequestR\brequests\"K\n" +
+	"\x18BatchGetBalancesResponse\x12/\n" +
+	"\bbalances\x18\x01 \x03(\v2\x13.sui.rpc.v2.BalanceR\bbalances\"\x9e\x02\n" +
 	"\x13ListBalancesRequest\x12\x19\n" +
 	"\x05owner\x18\x01 \x01(\tH\x00R\x05owner\x88\x01\x01\x12 \n" +
 	"\tpage_size\x18\x02 \x01(\rH\x01R\bpageSize\x88\x01\x01\x12\"\n" +
 	"\n" +
-	"page_token\x18\x03 \x01(\fH\x02R\tpageToken\x88\x01\x01B\b\n" +
+	"page_token\x18\x03 \x01(\fH\x02R\tpageToken\x88\x01\x01\x127\n" +
+	"\aoptions\x18\x04 \x01(\v2\x18.sui.rpc.v2.QueryOptionsH\x03R\aoptions\x88\x01\x01\x12(\n" +
+	"\rat_checkpoint\x18\x05 \x01(\x04H\x04R\fatCheckpoint\x88\x01\x01B\b\n" +
 	"\x06_ownerB\f\n" +
 	"\n" +
 	"_page_sizeB\r\n" +
-	"\v_page_token\"\x88\x01\n" +
+	"\v_page_tokenB\n" +
+	"\n" +
+	"\b_optionsB\x10\n" +
+	"\x0e_at_checkpoint\"\xd7\x01\n" +
 	"\x14ListBalancesResponse\x12/\n" +
 	"\bbalances\x18\x01 \x03(\v2\x13.sui.rpc.v2.BalanceR\bbalances\x12+\n" +
-	"\x0fnext_page_token\x18\x02 \x01(\fH\x00R\rnextPageToken\x88\x01\x01B\x12\n" +
-	"\x10_next_page_token\"\xdf\x01\n" +
+	"\x0fnext_page_token\x18\x02 \x01(\fH\x00R\rnextPageToken\x88\x01\x01\x12\x18\n" +
+	"\acursors\x18\x03 \x03(\fR\acursors\x12+\n" +
+	"\x03end\x18\x04 \x01(\v2\x14.sui.rpc.v2.QueryEndH\x01R\x03end\x88\x01\x01B\x12\n" +
+	"\x10_next_page_tokenB\x06\n" +
+	"\x04_end\"\xdf\x01\n" +
 	"\aBalance\x12 \n" +
 	"\tcoin_type\x18\x01 \x01(\tH\x00R\bcoinType\x88\x01\x01\x12\x1d\n" +
 	"\abalance\x18\x03 \x01(\x04H\x01R\abalance\x88\x01\x01\x12,\n" +
@@ -1489,25 +2190,33 @@ const file_sui_rpc_v2_state_service_proto_rawDesc = "" +
 	"\n" +
 	"\b_balanceB\x12\n" +
 	"\x10_address_balanceB\x0f\n" +
-	"\r_coin_balance\"\xb9\x02\n" +
+	"\r_coin_balance\"\xba\x03\n" +
 	"\x18ListDynamicFieldsRequest\x12\x1b\n" +
 	"\x06parent\x18\x01 \x01(\tH\x00R\x06parent\x88\x01\x01\x12 \n" +
 	"\tpage_size\x18\x02 \x01(\rH\x01R\bpageSize\x88\x01\x01\x12\"\n" +
 	"\n" +
 	"page_token\x18\x03 \x01(\fH\x02R\tpageToken\x88\x01\x01\x12<\n" +
 	"\tread_mask\x18\x04 \x01(\v2\x1a.google.protobuf.FieldMaskH\x03R\breadMask\x88\x01\x01\x12;\n" +
-	"\x06filter\x18\x05 \x01(\v2\x1e.sui.rpc.v2.DynamicFieldFilterH\x04R\x06filter\x88\x01\x01B\t\n" +
+	"\x06filter\x18\x05 \x01(\v2\x1e.sui.rpc.v2.DynamicFieldFilterH\x04R\x06filter\x88\x01\x01\x127\n" +
+	"\aoptions\x18\x06 \x01(\v2\x18.sui.rpc.v2.QueryOptionsH\x05R\aoptions\x88\x01\x01\x12(\n" +
+	"\rat_checkpoint\x18\a \x01(\x04H\x06R\fatCheckpoint\x88\x01\x01B\t\n" +
 	"\a_parentB\f\n" +
 	"\n" +
 	"_page_sizeB\r\n" +
 	"\v_page_tokenB\f\n" +
 	"\n" +
 	"_read_maskB\t\n" +
-	"\a_filter\"\x9d\x01\n" +
+	"\a_filterB\n" +
+	"\n" +
+	"\b_optionsB\x10\n" +
+	"\x0e_at_checkpoint\"\xec\x01\n" +
 	"\x19ListDynamicFieldsResponse\x12?\n" +
 	"\x0edynamic_fields\x18\x01 \x03(\v2\x18.sui.rpc.v2.DynamicFieldR\rdynamicFields\x12+\n" +
-	"\x0fnext_page_token\x18\x02 \x01(\fH\x00R\rnextPageToken\x88\x01\x01B\x12\n" +
-	"\x10_next_page_token\"\xde\x04\n" +
+	"\x0fnext_page_token\x18\x02 \x01(\fH\x00R\rnextPageToken\x88\x01\x01\x12\x18\n" +
+	"\acursors\x18\x03 \x03(\fR\acursors\x12+\n" +
+	"\x03end\x18\x04 \x01(\v2\x14.sui.rpc.v2.QueryEndH\x01R\x03end\x88\x01\x01B\x12\n" +
+	"\x10_next_page_tokenB\x06\n" +
+	"\x04_end\"\xde\x04\n" +
 	"\fDynamicField\x12B\n" +
 	"\x04kind\x18\x01 \x01(\x0e2).sui.rpc.v2.DynamicField.DynamicFieldKindH\x00R\x04kind\x88\x01\x01\x12\x1b\n" +
 	"\x06parent\x18\x02 \x01(\tH\x01R\x06parent\x88\x01\x01\x12\x1e\n" +
@@ -1532,7 +2241,7 @@ const file_sui_rpc_v2_state_service_proto_rawDesc = "" +
 	"\x06_valueB\r\n" +
 	"\v_value_typeB\v\n" +
 	"\t_child_idB\x0f\n" +
-	"\r_child_object\"\xe5\x02\n" +
+	"\r_child_object\"\xb6\x04\n" +
 	"\x17ListOwnedObjectsRequest\x12\x19\n" +
 	"\x05owner\x18\x01 \x01(\tH\x00R\x05owner\x88\x01\x01\x12 \n" +
 	"\tpage_size\x18\x02 \x01(\rH\x01R\bpageSize\x88\x01\x01\x12\"\n" +
@@ -1541,7 +2250,11 @@ const file_sui_rpc_v2_state_service_proto_rawDesc = "" +
 	"\tread_mask\x18\x04 \x01(\v2\x1a.google.protobuf.FieldMaskH\x03R\breadMask\x88\x01\x01\x12$\n" +
 	"\vobject_type\x18\x05 \x01(\tH\x04R\n" +
 	"objectType\x88\x01\x01\x125\n" +
-	"\x06filter\x18\x06 \x01(\v2\x18.sui.rpc.v2.ObjectFilterH\x05R\x06filter\x88\x01\x01B\b\n" +
+	"\x06filter\x18\x06 \x01(\v2\x18.sui.rpc.v2.ObjectFilterH\x05R\x06filter\x88\x01\x01\x127\n" +
+	"\aoptions\x18\a \x01(\v2\x18.sui.rpc.v2.QueryOptionsH\x06R\aoptions\x88\x01\x01\x12(\n" +
+	"\rat_checkpoint\x18\b \x01(\x04H\aR\fatCheckpoint\x88\x01\x01\x12?\n" +
+	"\n" +
+	"owner_kind\x18\t \x01(\x0e2\x1b.sui.rpc.v2.Owner.OwnerKindH\bR\townerKind\x88\x01\x01B\b\n" +
 	"\x06_ownerB\f\n" +
 	"\n" +
 	"_page_sizeB\r\n" +
@@ -1549,17 +2262,49 @@ const file_sui_rpc_v2_state_service_proto_rawDesc = "" +
 	"\n" +
 	"_read_maskB\x0e\n" +
 	"\f_object_typeB\t\n" +
-	"\a_filter\"\x89\x01\n" +
+	"\a_filterB\n" +
+	"\n" +
+	"\b_optionsB\x10\n" +
+	"\x0e_at_checkpointB\r\n" +
+	"\v_owner_kind\"\xd8\x01\n" +
 	"\x18ListOwnedObjectsResponse\x12,\n" +
 	"\aobjects\x18\x01 \x03(\v2\x12.sui.rpc.v2.ObjectR\aobjects\x12+\n" +
-	"\x0fnext_page_token\x18\x02 \x01(\fH\x00R\rnextPageToken\x88\x01\x01B\x12\n" +
-	"\x10_next_page_token2\xbf\x03\n" +
+	"\x0fnext_page_token\x18\x02 \x01(\fH\x00R\rnextPageToken\x88\x01\x01\x12\x18\n" +
+	"\acursors\x18\x03 \x03(\fR\acursors\x12+\n" +
+	"\x03end\x18\x04 \x01(\v2\x14.sui.rpc.v2.QueryEndH\x01R\x03end\x88\x01\x01B\x12\n" +
+	"\x10_next_page_tokenB\x06\n" +
+	"\x04_end\"\x98\x03\n" +
+	"\x12ListObjectsRequest\x125\n" +
+	"\x06filter\x18\x01 \x01(\v2\x18.sui.rpc.v2.ObjectFilterH\x00R\x06filter\x88\x01\x01\x12<\n" +
+	"\tread_mask\x18\x02 \x01(\v2\x1a.google.protobuf.FieldMaskH\x01R\breadMask\x88\x01\x01\x127\n" +
+	"\aoptions\x18\x03 \x01(\v2\x18.sui.rpc.v2.QueryOptionsH\x02R\aoptions\x88\x01\x01\x12(\n" +
+	"\rat_checkpoint\x18\x04 \x01(\x04H\x03R\fatCheckpoint\x88\x01\x01\x12\x19\n" +
+	"\x05owner\x18\x05 \x01(\tH\x04R\x05owner\x88\x01\x01\x12?\n" +
+	"\n" +
+	"owner_kind\x18\x06 \x01(\x0e2\x1b.sui.rpc.v2.Owner.OwnerKindH\x05R\townerKind\x88\x01\x01B\t\n" +
+	"\a_filterB\f\n" +
+	"\n" +
+	"_read_maskB\n" +
+	"\n" +
+	"\b_optionsB\x10\n" +
+	"\x0e_at_checkpointB\b\n" +
+	"\x06_ownerB\r\n" +
+	"\v_owner_kind\"\xae\x01\n" +
+	"\x13ListObjectsResponse\x12/\n" +
+	"\x06object\x18\x01 \x01(\v2\x12.sui.rpc.v2.ObjectH\x00R\x06object\x88\x01\x01\x12\x1b\n" +
+	"\x06cursor\x18\x02 \x01(\fH\x01R\x06cursor\x88\x01\x01\x12+\n" +
+	"\x03end\x18\x03 \x01(\v2\x14.sui.rpc.v2.QueryEndH\x02R\x03end\x88\x01\x01B\t\n" +
+	"\a_objectB\t\n" +
+	"\a_cursorB\x06\n" +
+	"\x04_end2\xf0\x04\n" +
 	"\fStateService\x12`\n" +
 	"\x11ListDynamicFields\x12$.sui.rpc.v2.ListDynamicFieldsRequest\x1a%.sui.rpc.v2.ListDynamicFieldsResponse\x12]\n" +
-	"\x10ListOwnedObjects\x12#.sui.rpc.v2.ListOwnedObjectsRequest\x1a$.sui.rpc.v2.ListOwnedObjectsResponse\x12N\n" +
+	"\x10ListOwnedObjects\x12#.sui.rpc.v2.ListOwnedObjectsRequest\x1a$.sui.rpc.v2.ListOwnedObjectsResponse\x12P\n" +
+	"\vListObjects\x12\x1e.sui.rpc.v2.ListObjectsRequest\x1a\x1f.sui.rpc.v2.ListObjectsResponse0\x01\x12N\n" +
 	"\vGetCoinInfo\x12\x1e.sui.rpc.v2.GetCoinInfoRequest\x1a\x1f.sui.rpc.v2.GetCoinInfoResponse\x12K\n" +
 	"\n" +
-	"GetBalance\x12\x1d.sui.rpc.v2.GetBalanceRequest\x1a\x1e.sui.rpc.v2.GetBalanceResponse\x12Q\n" +
+	"GetBalance\x12\x1d.sui.rpc.v2.GetBalanceRequest\x1a\x1e.sui.rpc.v2.GetBalanceResponse\x12]\n" +
+	"\x10BatchGetBalances\x12#.sui.rpc.v2.BatchGetBalancesRequest\x1a$.sui.rpc.v2.BatchGetBalancesResponse\x12Q\n" +
 	"\fListBalances\x12\x1f.sui.rpc.v2.ListBalancesRequest\x1a .sui.rpc.v2.ListBalancesResponseB\x9d\x01\n" +
 	"\x0ecom.sui.rpc.v2B\x11StateServiceProtoP\x01Z.github.com/sentioxyz/sui-apis/sui/rpc/v2;rpcv2\xa2\x02\x03SRX\xaa\x02\n" +
 	"Sui.Rpc.V2\xca\x02\n" +
@@ -1578,7 +2323,7 @@ func file_sui_rpc_v2_state_service_proto_rawDescGZIP() []byte {
 }
 
 var file_sui_rpc_v2_state_service_proto_enumTypes = make([]protoimpl.EnumInfo, 4)
-var file_sui_rpc_v2_state_service_proto_msgTypes = make([]protoimpl.MessageInfo, 15)
+var file_sui_rpc_v2_state_service_proto_msgTypes = make([]protoimpl.MessageInfo, 19)
 var file_sui_rpc_v2_state_service_proto_goTypes = []any{
 	(CoinMetadata_MetadataCapState)(0),            // 0: sui.rpc.v2.CoinMetadata.MetadataCapState
 	(CoinTreasury_SupplyState)(0),                 // 1: sui.rpc.v2.CoinTreasury.SupplyState
@@ -1591,19 +2336,26 @@ var file_sui_rpc_v2_state_service_proto_goTypes = []any{
 	(*RegulatedCoinMetadata)(nil),                 // 8: sui.rpc.v2.RegulatedCoinMetadata
 	(*GetBalanceRequest)(nil),                     // 9: sui.rpc.v2.GetBalanceRequest
 	(*GetBalanceResponse)(nil),                    // 10: sui.rpc.v2.GetBalanceResponse
-	(*ListBalancesRequest)(nil),                   // 11: sui.rpc.v2.ListBalancesRequest
-	(*ListBalancesResponse)(nil),                  // 12: sui.rpc.v2.ListBalancesResponse
-	(*Balance)(nil),                               // 13: sui.rpc.v2.Balance
-	(*ListDynamicFieldsRequest)(nil),              // 14: sui.rpc.v2.ListDynamicFieldsRequest
-	(*ListDynamicFieldsResponse)(nil),             // 15: sui.rpc.v2.ListDynamicFieldsResponse
-	(*DynamicField)(nil),                          // 16: sui.rpc.v2.DynamicField
-	(*ListOwnedObjectsRequest)(nil),               // 17: sui.rpc.v2.ListOwnedObjectsRequest
-	(*ListOwnedObjectsResponse)(nil),              // 18: sui.rpc.v2.ListOwnedObjectsResponse
-	(*fieldmaskpb.FieldMask)(nil),                 // 19: google.protobuf.FieldMask
-	(*DynamicFieldFilter)(nil),                    // 20: sui.rpc.v2.DynamicFieldFilter
-	(*Object)(nil),                                // 21: sui.rpc.v2.Object
-	(*Bcs)(nil),                                   // 22: sui.rpc.v2.Bcs
-	(*ObjectFilter)(nil),                          // 23: sui.rpc.v2.ObjectFilter
+	(*BatchGetBalancesRequest)(nil),               // 11: sui.rpc.v2.BatchGetBalancesRequest
+	(*BatchGetBalancesResponse)(nil),              // 12: sui.rpc.v2.BatchGetBalancesResponse
+	(*ListBalancesRequest)(nil),                   // 13: sui.rpc.v2.ListBalancesRequest
+	(*ListBalancesResponse)(nil),                  // 14: sui.rpc.v2.ListBalancesResponse
+	(*Balance)(nil),                               // 15: sui.rpc.v2.Balance
+	(*ListDynamicFieldsRequest)(nil),              // 16: sui.rpc.v2.ListDynamicFieldsRequest
+	(*ListDynamicFieldsResponse)(nil),             // 17: sui.rpc.v2.ListDynamicFieldsResponse
+	(*DynamicField)(nil),                          // 18: sui.rpc.v2.DynamicField
+	(*ListOwnedObjectsRequest)(nil),               // 19: sui.rpc.v2.ListOwnedObjectsRequest
+	(*ListOwnedObjectsResponse)(nil),              // 20: sui.rpc.v2.ListOwnedObjectsResponse
+	(*ListObjectsRequest)(nil),                    // 21: sui.rpc.v2.ListObjectsRequest
+	(*ListObjectsResponse)(nil),                   // 22: sui.rpc.v2.ListObjectsResponse
+	(*QueryOptions)(nil),                          // 23: sui.rpc.v2.QueryOptions
+	(*QueryEnd)(nil),                              // 24: sui.rpc.v2.QueryEnd
+	(*fieldmaskpb.FieldMask)(nil),                 // 25: google.protobuf.FieldMask
+	(*DynamicFieldFilter)(nil),                    // 26: sui.rpc.v2.DynamicFieldFilter
+	(*Object)(nil),                                // 27: sui.rpc.v2.Object
+	(*Bcs)(nil),                                   // 28: sui.rpc.v2.Bcs
+	(*ObjectFilter)(nil),                          // 29: sui.rpc.v2.ObjectFilter
+	(Owner_OwnerKind)(0),                          // 30: sui.rpc.v2.Owner.OwnerKind
 }
 var file_sui_rpc_v2_state_service_proto_depIdxs = []int32{
 	6,  // 0: sui.rpc.v2.GetCoinInfoResponse.metadata:type_name -> sui.rpc.v2.CoinMetadata
@@ -1612,34 +2364,53 @@ var file_sui_rpc_v2_state_service_proto_depIdxs = []int32{
 	0,  // 3: sui.rpc.v2.CoinMetadata.metadata_cap_state:type_name -> sui.rpc.v2.CoinMetadata.MetadataCapState
 	1,  // 4: sui.rpc.v2.CoinTreasury.supply_state:type_name -> sui.rpc.v2.CoinTreasury.SupplyState
 	2,  // 5: sui.rpc.v2.RegulatedCoinMetadata.coin_regulated_state:type_name -> sui.rpc.v2.RegulatedCoinMetadata.CoinRegulatedState
-	13, // 6: sui.rpc.v2.GetBalanceResponse.balance:type_name -> sui.rpc.v2.Balance
-	13, // 7: sui.rpc.v2.ListBalancesResponse.balances:type_name -> sui.rpc.v2.Balance
-	19, // 8: sui.rpc.v2.ListDynamicFieldsRequest.read_mask:type_name -> google.protobuf.FieldMask
-	20, // 9: sui.rpc.v2.ListDynamicFieldsRequest.filter:type_name -> sui.rpc.v2.DynamicFieldFilter
-	16, // 10: sui.rpc.v2.ListDynamicFieldsResponse.dynamic_fields:type_name -> sui.rpc.v2.DynamicField
-	3,  // 11: sui.rpc.v2.DynamicField.kind:type_name -> sui.rpc.v2.DynamicField.DynamicFieldKind
-	21, // 12: sui.rpc.v2.DynamicField.field_object:type_name -> sui.rpc.v2.Object
-	22, // 13: sui.rpc.v2.DynamicField.name:type_name -> sui.rpc.v2.Bcs
-	22, // 14: sui.rpc.v2.DynamicField.value:type_name -> sui.rpc.v2.Bcs
-	21, // 15: sui.rpc.v2.DynamicField.child_object:type_name -> sui.rpc.v2.Object
-	19, // 16: sui.rpc.v2.ListOwnedObjectsRequest.read_mask:type_name -> google.protobuf.FieldMask
-	23, // 17: sui.rpc.v2.ListOwnedObjectsRequest.filter:type_name -> sui.rpc.v2.ObjectFilter
-	21, // 18: sui.rpc.v2.ListOwnedObjectsResponse.objects:type_name -> sui.rpc.v2.Object
-	14, // 19: sui.rpc.v2.StateService.ListDynamicFields:input_type -> sui.rpc.v2.ListDynamicFieldsRequest
-	17, // 20: sui.rpc.v2.StateService.ListOwnedObjects:input_type -> sui.rpc.v2.ListOwnedObjectsRequest
-	4,  // 21: sui.rpc.v2.StateService.GetCoinInfo:input_type -> sui.rpc.v2.GetCoinInfoRequest
-	9,  // 22: sui.rpc.v2.StateService.GetBalance:input_type -> sui.rpc.v2.GetBalanceRequest
-	11, // 23: sui.rpc.v2.StateService.ListBalances:input_type -> sui.rpc.v2.ListBalancesRequest
-	15, // 24: sui.rpc.v2.StateService.ListDynamicFields:output_type -> sui.rpc.v2.ListDynamicFieldsResponse
-	18, // 25: sui.rpc.v2.StateService.ListOwnedObjects:output_type -> sui.rpc.v2.ListOwnedObjectsResponse
-	5,  // 26: sui.rpc.v2.StateService.GetCoinInfo:output_type -> sui.rpc.v2.GetCoinInfoResponse
-	10, // 27: sui.rpc.v2.StateService.GetBalance:output_type -> sui.rpc.v2.GetBalanceResponse
-	12, // 28: sui.rpc.v2.StateService.ListBalances:output_type -> sui.rpc.v2.ListBalancesResponse
-	24, // [24:29] is the sub-list for method output_type
-	19, // [19:24] is the sub-list for method input_type
-	19, // [19:19] is the sub-list for extension type_name
-	19, // [19:19] is the sub-list for extension extendee
-	0,  // [0:19] is the sub-list for field type_name
+	15, // 6: sui.rpc.v2.GetBalanceResponse.balance:type_name -> sui.rpc.v2.Balance
+	9,  // 7: sui.rpc.v2.BatchGetBalancesRequest.requests:type_name -> sui.rpc.v2.GetBalanceRequest
+	15, // 8: sui.rpc.v2.BatchGetBalancesResponse.balances:type_name -> sui.rpc.v2.Balance
+	23, // 9: sui.rpc.v2.ListBalancesRequest.options:type_name -> sui.rpc.v2.QueryOptions
+	15, // 10: sui.rpc.v2.ListBalancesResponse.balances:type_name -> sui.rpc.v2.Balance
+	24, // 11: sui.rpc.v2.ListBalancesResponse.end:type_name -> sui.rpc.v2.QueryEnd
+	25, // 12: sui.rpc.v2.ListDynamicFieldsRequest.read_mask:type_name -> google.protobuf.FieldMask
+	26, // 13: sui.rpc.v2.ListDynamicFieldsRequest.filter:type_name -> sui.rpc.v2.DynamicFieldFilter
+	23, // 14: sui.rpc.v2.ListDynamicFieldsRequest.options:type_name -> sui.rpc.v2.QueryOptions
+	18, // 15: sui.rpc.v2.ListDynamicFieldsResponse.dynamic_fields:type_name -> sui.rpc.v2.DynamicField
+	24, // 16: sui.rpc.v2.ListDynamicFieldsResponse.end:type_name -> sui.rpc.v2.QueryEnd
+	3,  // 17: sui.rpc.v2.DynamicField.kind:type_name -> sui.rpc.v2.DynamicField.DynamicFieldKind
+	27, // 18: sui.rpc.v2.DynamicField.field_object:type_name -> sui.rpc.v2.Object
+	28, // 19: sui.rpc.v2.DynamicField.name:type_name -> sui.rpc.v2.Bcs
+	28, // 20: sui.rpc.v2.DynamicField.value:type_name -> sui.rpc.v2.Bcs
+	27, // 21: sui.rpc.v2.DynamicField.child_object:type_name -> sui.rpc.v2.Object
+	25, // 22: sui.rpc.v2.ListOwnedObjectsRequest.read_mask:type_name -> google.protobuf.FieldMask
+	29, // 23: sui.rpc.v2.ListOwnedObjectsRequest.filter:type_name -> sui.rpc.v2.ObjectFilter
+	23, // 24: sui.rpc.v2.ListOwnedObjectsRequest.options:type_name -> sui.rpc.v2.QueryOptions
+	30, // 25: sui.rpc.v2.ListOwnedObjectsRequest.owner_kind:type_name -> sui.rpc.v2.Owner.OwnerKind
+	27, // 26: sui.rpc.v2.ListOwnedObjectsResponse.objects:type_name -> sui.rpc.v2.Object
+	24, // 27: sui.rpc.v2.ListOwnedObjectsResponse.end:type_name -> sui.rpc.v2.QueryEnd
+	29, // 28: sui.rpc.v2.ListObjectsRequest.filter:type_name -> sui.rpc.v2.ObjectFilter
+	25, // 29: sui.rpc.v2.ListObjectsRequest.read_mask:type_name -> google.protobuf.FieldMask
+	23, // 30: sui.rpc.v2.ListObjectsRequest.options:type_name -> sui.rpc.v2.QueryOptions
+	30, // 31: sui.rpc.v2.ListObjectsRequest.owner_kind:type_name -> sui.rpc.v2.Owner.OwnerKind
+	27, // 32: sui.rpc.v2.ListObjectsResponse.object:type_name -> sui.rpc.v2.Object
+	24, // 33: sui.rpc.v2.ListObjectsResponse.end:type_name -> sui.rpc.v2.QueryEnd
+	16, // 34: sui.rpc.v2.StateService.ListDynamicFields:input_type -> sui.rpc.v2.ListDynamicFieldsRequest
+	19, // 35: sui.rpc.v2.StateService.ListOwnedObjects:input_type -> sui.rpc.v2.ListOwnedObjectsRequest
+	21, // 36: sui.rpc.v2.StateService.ListObjects:input_type -> sui.rpc.v2.ListObjectsRequest
+	4,  // 37: sui.rpc.v2.StateService.GetCoinInfo:input_type -> sui.rpc.v2.GetCoinInfoRequest
+	9,  // 38: sui.rpc.v2.StateService.GetBalance:input_type -> sui.rpc.v2.GetBalanceRequest
+	11, // 39: sui.rpc.v2.StateService.BatchGetBalances:input_type -> sui.rpc.v2.BatchGetBalancesRequest
+	13, // 40: sui.rpc.v2.StateService.ListBalances:input_type -> sui.rpc.v2.ListBalancesRequest
+	17, // 41: sui.rpc.v2.StateService.ListDynamicFields:output_type -> sui.rpc.v2.ListDynamicFieldsResponse
+	20, // 42: sui.rpc.v2.StateService.ListOwnedObjects:output_type -> sui.rpc.v2.ListOwnedObjectsResponse
+	22, // 43: sui.rpc.v2.StateService.ListObjects:output_type -> sui.rpc.v2.ListObjectsResponse
+	5,  // 44: sui.rpc.v2.StateService.GetCoinInfo:output_type -> sui.rpc.v2.GetCoinInfoResponse
+	10, // 45: sui.rpc.v2.StateService.GetBalance:output_type -> sui.rpc.v2.GetBalanceResponse
+	12, // 46: sui.rpc.v2.StateService.BatchGetBalances:output_type -> sui.rpc.v2.BatchGetBalancesResponse
+	14, // 47: sui.rpc.v2.StateService.ListBalances:output_type -> sui.rpc.v2.ListBalancesResponse
+	41, // [41:48] is the sub-list for method output_type
+	34, // [34:41] is the sub-list for method input_type
+	34, // [34:34] is the sub-list for extension type_name
+	34, // [34:34] is the sub-list for extension extendee
+	0,  // [0:34] is the sub-list for field type_name
 }
 
 func init() { file_sui_rpc_v2_state_service_proto_init() }
@@ -1650,6 +2421,8 @@ func file_sui_rpc_v2_state_service_proto_init() {
 	file_sui_rpc_v2_bcs_proto_init()
 	file_sui_rpc_v2_filter_proto_init()
 	file_sui_rpc_v2_object_proto_init()
+	file_sui_rpc_v2_owner_proto_init()
+	file_sui_rpc_v2_query_options_proto_init()
 	file_sui_rpc_v2_state_service_proto_msgTypes[0].OneofWrappers = []any{}
 	file_sui_rpc_v2_state_service_proto_msgTypes[1].OneofWrappers = []any{}
 	file_sui_rpc_v2_state_service_proto_msgTypes[2].OneofWrappers = []any{}
@@ -1657,21 +2430,23 @@ func file_sui_rpc_v2_state_service_proto_init() {
 	file_sui_rpc_v2_state_service_proto_msgTypes[4].OneofWrappers = []any{}
 	file_sui_rpc_v2_state_service_proto_msgTypes[5].OneofWrappers = []any{}
 	file_sui_rpc_v2_state_service_proto_msgTypes[6].OneofWrappers = []any{}
-	file_sui_rpc_v2_state_service_proto_msgTypes[7].OneofWrappers = []any{}
-	file_sui_rpc_v2_state_service_proto_msgTypes[8].OneofWrappers = []any{}
 	file_sui_rpc_v2_state_service_proto_msgTypes[9].OneofWrappers = []any{}
 	file_sui_rpc_v2_state_service_proto_msgTypes[10].OneofWrappers = []any{}
 	file_sui_rpc_v2_state_service_proto_msgTypes[11].OneofWrappers = []any{}
 	file_sui_rpc_v2_state_service_proto_msgTypes[12].OneofWrappers = []any{}
 	file_sui_rpc_v2_state_service_proto_msgTypes[13].OneofWrappers = []any{}
 	file_sui_rpc_v2_state_service_proto_msgTypes[14].OneofWrappers = []any{}
+	file_sui_rpc_v2_state_service_proto_msgTypes[15].OneofWrappers = []any{}
+	file_sui_rpc_v2_state_service_proto_msgTypes[16].OneofWrappers = []any{}
+	file_sui_rpc_v2_state_service_proto_msgTypes[17].OneofWrappers = []any{}
+	file_sui_rpc_v2_state_service_proto_msgTypes[18].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_sui_rpc_v2_state_service_proto_rawDesc), len(file_sui_rpc_v2_state_service_proto_rawDesc)),
 			NumEnums:      4,
-			NumMessages:   15,
+			NumMessages:   19,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

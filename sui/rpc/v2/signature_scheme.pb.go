@@ -99,7 +99,7 @@ var File_sui_rpc_v2_signature_scheme_proto protoreflect.FileDescriptor
 const file_sui_rpc_v2_signature_scheme_proto_rawDesc = "" +
 	"\n" +
 	"!sui/rpc/v2/signature_scheme.proto\x12\n" +
-	"sui.rpc.v2*\x7f\n" +
+	"sui.rpc.v2*\x91\x01\n" +
 	"\x0fSignatureScheme\x12\v\n" +
 	"\aED25519\x10\x00\x12\r\n" +
 	"\tSECP256K1\x10\x01\x12\r\n" +
@@ -108,7 +108,8 @@ const file_sui_rpc_v2_signature_scheme_proto_rawDesc = "" +
 	"\bBLS12381\x10\x04\x12\v\n" +
 	"\aZKLOGIN\x10\x05\x12\v\n" +
 	"\aPASSKEY\x10\x06\x12\v\n" +
-	"\aMLDSA65\x10\aB\xa0\x01\n" +
+	"\aMLDSA65\x10\a\"\x04\b\b\x10\b*\n" +
+	"ZKLOGIN_V2B\xa0\x01\n" +
 	"\x0ecom.sui.rpc.v2B\x14SignatureSchemeProtoP\x01Z.github.com/sentioxyz/sui-apis/sui/rpc/v2;rpcv2\xa2\x02\x03SRX\xaa\x02\n" +
 	"Sui.Rpc.V2\xca\x02\n" +
 	"Sui\\Rpc\\V2\xe2\x02\x16Sui\\Rpc\\V2\\GPBMetadata\xea\x02\fSui::Rpc::V2b\x06proto3"
