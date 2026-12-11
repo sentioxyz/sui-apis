@@ -158,6 +158,14 @@ const (
 	// highest checkpoint the server can serve for state reads (`bound` is
 	// "at_checkpoint" or "cursor").
 	//
+	// A request that carries the `x-sui-min-checkpoint` header asks the server
+	// to answer only once it can serve data up to that checkpoint, the
+	// client's floor. A server that does not reach the floor in time, or is
+	// too far below it to wait, returns this with `UNAVAILABLE` (not
+	// `OUT_OF_RANGE`) and `bound` "min_checkpoint". The fullnode and kv-rpc
+	// both send it. The client saw that checkpoint on another replica, so it
+	// may resend the request at once, preferably to another replica.
+	//
 	// Example of an ErrorInfo for a descending query's `before` cursor at
 	// checkpoint 1205, sent to a server whose latest indexed checkpoint is 1199:
 	//
@@ -172,16 +180,18 @@ const (
 	//
 	// Metadata, with checkpoints as decimal strings:
 	//   - `bound`: what reads above the indexed data: "cursor" for a `before` or
-	//     `after` cursor, or the name of the request field, such as
-	//     "start_checkpoint", "end_checkpoint" or "at_checkpoint".
-	//   - `requestedCheckpoint`: the checkpoint recorded in the cursor, or the
-	//     value of the request field. For a `ListObjectVersions` cursor refused
-	//     by its version, it is `firstUnavailableCheckpoint`; for
-	//     `ListObjectVersions` cursors refused by the checkpoints they record, it
-	//     is the lowest of those checkpoints.
+	//     `after` cursor, "min_checkpoint" for the `x-sui-min-checkpoint` header,
+	//     or the name of the request field, such as "start_checkpoint",
+	//     "end_checkpoint" or "at_checkpoint".
+	//   - `requestedCheckpoint`: the checkpoint recorded in the cursor, the
+	//     header's checkpoint, or the value of the request field. For a
+	//     `ListObjectVersions` cursor refused by its version, it is
+	//     `firstUnavailableCheckpoint`; for `ListObjectVersions` cursors refused
+	//     by the checkpoints they record, it is the lowest of those checkpoints.
 	//   - `firstUnavailableCheckpoint`: the lowest checkpoint this server has not
 	//     indexed, one above its latest indexed checkpoint, or "0" if it has
-	//     indexed none.
+	//     indexed none. For "min_checkpoint", one above the checkpoint the
+	//     server could serve the method at.
 	ErrorReason_ABOVE_LATEST_AVAILABLE ErrorReason = 5
 	// The request needs ledger data this server has pruned. The `LedgerService`
 	// `ListCheckpoints`, `ListTransactions` and `ListEvents` RPCs return this
@@ -311,15 +321,31 @@ const (
 	//	}
 	//
 	// Metadata:
-	//   - `cause`: the temporary state that stops the server, such as
-	//     "index_empty" (its index holds no data yet), "restore_backfill" (it is
-	//     backfilling history restored from a snapshot), "history_catching_up"
-	//     (its indexes trail its live state), "checkpoint_unavailable" (the
-	//     requested checkpoint lies within the server's retained checkpoint range
-	//     for state reads, but this replica cannot serve it yet, for example while
-	//     refilling after a restart), or "pruning_race" (an indexed object version
-	//     could not be loaded during a checkpoint-pinned read). More causes may be
-	//     added.
+	//
+	//   - `cause`: the temporary state that stops the server. The server that
+	//     sends each cause is in parentheses:
+	//
+	//   - "starting" (fullnode, kv-rpc): the server has not yet established the
+	//     checkpoint it serves requests at. The fullnode sends it only for
+	//     requests carrying `x-sui-min-checkpoint`; kv-rpc for every request
+	//     until its first served height.
+	//
+	//   - "index_empty" (fullnode): its index holds no data yet.
+	//
+	//   - "restore_backfill" (fullnode): it is backfilling history restored from
+	//     a snapshot.
+	//
+	//   - "history_catching_up" (fullnode): its indexes trail its live state.
+	//
+	//   - "checkpoint_unavailable" (fullnode): the requested checkpoint lies
+	//     within the server's retained checkpoint range for state reads, but
+	//     this replica cannot serve it yet, for example while refilling after a
+	//     restart.
+	//
+	//   - "pruning_race" (fullnode): an indexed object version could not be
+	//     loaded during a checkpoint-pinned read.
+	//
+	//     More causes may be added.
 	ErrorReason_NOT_READY ErrorReason = 9
 	// The request needs an older version of an object that this server no
 	// longer holds: the server keeps only the latest version of each object,
