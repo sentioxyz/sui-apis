@@ -41,6 +41,7 @@ const (
 	SignatureScheme_ZKLOGIN   SignatureScheme = 5
 	SignatureScheme_PASSKEY   SignatureScheme = 6
 	SignatureScheme_MLDSA65   SignatureScheme = 7
+	SignatureScheme_SECP384R1 SignatureScheme = 9
 )
 
 // Enum value maps for SignatureScheme.
@@ -54,6 +55,7 @@ var (
 		5: "ZKLOGIN",
 		6: "PASSKEY",
 		7: "MLDSA65",
+		9: "SECP384R1",
 	}
 	SignatureScheme_value = map[string]int32{
 		"ED25519":   0,
@@ -64,6 +66,7 @@ var (
 		"ZKLOGIN":   5,
 		"PASSKEY":   6,
 		"MLDSA65":   7,
+		"SECP384R1": 9,
 	}
 )
 
@@ -99,7 +102,7 @@ var File_sui_rpc_v2_signature_scheme_proto protoreflect.FileDescriptor
 const file_sui_rpc_v2_signature_scheme_proto_rawDesc = "" +
 	"\n" +
 	"!sui/rpc/v2/signature_scheme.proto\x12\n" +
-	"sui.rpc.v2*\x91\x01\n" +
+	"sui.rpc.v2*\xa0\x01\n" +
 	"\x0fSignatureScheme\x12\v\n" +
 	"\aED25519\x10\x00\x12\r\n" +
 	"\tSECP256K1\x10\x01\x12\r\n" +
@@ -108,7 +111,8 @@ const file_sui_rpc_v2_signature_scheme_proto_rawDesc = "" +
 	"\bBLS12381\x10\x04\x12\v\n" +
 	"\aZKLOGIN\x10\x05\x12\v\n" +
 	"\aPASSKEY\x10\x06\x12\v\n" +
-	"\aMLDSA65\x10\a\"\x04\b\b\x10\b*\n" +
+	"\aMLDSA65\x10\a\x12\r\n" +
+	"\tSECP384R1\x10\t\"\x04\b\b\x10\b*\n" +
 	"ZKLOGIN_V2B\xa0\x01\n" +
 	"\x0ecom.sui.rpc.v2B\x14SignatureSchemeProtoP\x01Z.github.com/sentioxyz/sui-apis/sui/rpc/v2;rpcv2\xa2\x02\x03SRX\xaa\x02\n" +
 	"Sui.Rpc.V2\xca\x02\n" +

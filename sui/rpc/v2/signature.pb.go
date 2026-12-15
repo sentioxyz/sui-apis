@@ -137,7 +137,8 @@ type isUserSignature_Signature interface {
 }
 
 type UserSignature_Simple struct {
-	// Simple signature if scheme is ed25519 | secp256k1 | secp256r1 | mldsa65.
+	// Simple signature if scheme is ed25519 | secp256k1 | secp256r1 | mldsa65 |
+	// secp384r1.
 	Simple *SimpleSignature `protobuf:"bytes,3,opt,name=simple,proto3,oneof"`
 }
 
@@ -164,7 +165,7 @@ func (*UserSignature_Zklogin) isUserSignature_Signature() {}
 
 func (*UserSignature_Passkey) isUserSignature_Signature() {}
 
-// Either an ed25519, secp256k1, secp256r1 or mldsa65 signature
+// Either an ed25519, secp256k1, secp256r1, mldsa65 or secp384r1 signature
 type SimpleSignature struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The signature scheme of this signature.
@@ -287,7 +288,8 @@ type MultisigMemberPublicKey struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The signature scheme of this public key.
 	Scheme *SignatureScheme `protobuf:"varint,1,opt,name=scheme,proto3,enum=sui.rpc.v2.SignatureScheme,oneof" json:"scheme,omitempty"`
-	// Public key bytes if scheme is ed25519 | secp256k1 | secp256r1 | passkey | mldsa65.
+	// Public key bytes if scheme is ed25519 | secp256k1 | secp256r1 | passkey | mldsa65 |
+	// secp384r1.
 	PublicKey []byte `protobuf:"bytes,2,opt,name=public_key,json=publicKey,proto3,oneof" json:"public_key,omitempty"`
 	// A zklogin public identifier if scheme is zklogin.
 	Zklogin       *ZkLoginPublicIdentifier `protobuf:"bytes,3,opt,name=zklogin,proto3,oneof" json:"zklogin,omitempty"`
@@ -539,7 +541,8 @@ type MultisigMemberSignature struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The signature scheme of this signature.
 	Scheme *SignatureScheme `protobuf:"varint,1,opt,name=scheme,proto3,enum=sui.rpc.v2.SignatureScheme,oneof" json:"scheme,omitempty"`
-	// Signature bytes if scheme is ed25519 | secp256k1 | secp256r1 | mldsa65.
+	// Signature bytes if scheme is ed25519 | secp256k1 | secp256r1 | mldsa65 |
+	// secp384r1.
 	Signature []byte `protobuf:"bytes,2,opt,name=signature,proto3,oneof" json:"signature,omitempty"`
 	// The zklogin authenticator if scheme is `ZKLOGIN`.
 	Zklogin *ZkLoginAuthenticator `protobuf:"bytes,3,opt,name=zklogin,proto3,oneof" json:"zklogin,omitempty"`
